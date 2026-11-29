@@ -3,7 +3,10 @@ import { rigaToday } from "./parse";
 import { isChessResultsUrl } from "./source-url";
 
 export const MINUTE = 60_000;
-export const ACTIVE_TTL = MINUTE;
+/** Running tournament: player card and pairing page at most this often, so a new pairing appears quickly. */
+export const ACTIVE_TTL = 30_000;
+/** First retry after a failure (doubling up to 15 min). */
+export const RETRY_BASE = MINUTE;
 export const SEARCH_TTL = 6 * 60 * MINUTE;
 export const HISTORY_TTL = 7 * 24 * 60 * MINUTE;
 export const META_TTL = 24 * 60 * MINUTE;
@@ -13,7 +16,7 @@ export const REQUEST_GAP = 2_000;
  * rebuilt on the next visit. The rebuild reuses cached source pages, so it costs no extra requests
  * for pages that are still fresh.
  */
-export const POLICY = 5;
+export const POLICY = 6;
 
 type Success = Extract<LoadResult, { ok: true }>;
 export type CacheState = {
@@ -107,7 +110,7 @@ export class SourceCoordinator {
         // Shorten only our legacy first-error 15-minute guard. The old explicit
         // 403/429 guards were at least an hour and must not be bypassed.
         if (state.failures === 1 && state.nextAllowedAt <= state.nextRequestAt + 16 * MINUTE) {
-          state.nextAllowedAt = Math.min(state.nextAllowedAt, Math.max(this.now(), state.nextRequestAt - REQUEST_GAP + ACTIVE_TTL));
+          state.nextAllowedAt = Math.min(state.nextAllowedAt, Math.max(this.now(), state.nextRequestAt - REQUEST_GAP + RETRY_BASE));
         }
       } else if (!state.retryAfterUntil) {
         // The saved dossier was built by older code (dates, place counts, forfeits, pre-start places).
@@ -179,7 +182,7 @@ export class SourceCoordinator {
       return reply(result);
     } catch (error) {
       state.failures += 1;
-      const backoff = Math.min(15 * MINUTE, ACTIVE_TTL * 2 ** Math.min(state.failures - 1, 4));
+      const backoff = Math.min(15 * MINUTE, RETRY_BASE * 2 ** Math.min(state.failures - 1, 4));
       state.nextAllowedAt = this.now() + Math.max(backoff, error instanceof SourceError ? error.retryAfter : 0);
       const message = error instanceof Error ? error.message : "Neizdevās nolasīt avotu.";
       state.lastError = message;

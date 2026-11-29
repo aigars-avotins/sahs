@@ -33,7 +33,7 @@ test('full search, POST and archived tournament pipeline follows the S2 redirect
   const coordinator=new SourceCoordinator({read:async()=>state,write:async value=>{state=value;}},fetcher,()=>clock,async ms=>{clock+=ms;});
   const result=await coordinator.load(scrapeDossier);
   assert.equal(result.ok,true,!result.ok ? result.error : '');
-  if(result.ok){assert.equal(result.dossier.tournaments.length,4);assert.equal(result.dossier.totals.games,8);assert.match(result.dossier.partialNote || '',/paslēpts/);}
+  if(result.ok){assert.equal(result.dossier.tournaments.length,4);assert.equal(result.dossier.totals.games,8);assert.equal(result.dossier.partialNote,null);}
   const before=calls.length;await coordinator.load(scrapeDossier);assert.equal(calls.length,before);
   assert.ok(calls.some(c=>c.method==='POST' && new URL(c.url).hostname==='s2.chess-results.com'));
 });

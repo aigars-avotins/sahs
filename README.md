@@ -8,7 +8,7 @@ Visi apmeklētāji izmanto vienu servera kešatmiņu. Poga **Atjaunot**, automā
 
 | Dati | Minimālais intervāls |
 | --- | --- |
-| Aktīva turnīra spēlētāja kartīte un nākamās kārtas izloze | 1 minūte |
+| Aktīva turnīra spēlētāja kartīte un nākamās kārtas izloze | 30 sekundes (atvērta lapa pati jautā ik pēc 20 s, Cloudflare kešs 10 s; jauna izloze parādās parasti ~30–60 s laikā) |
 | Aktīvā turnīra vietu kaimiņi | 15 minūtes |
 | Turnīra apraksts un datumi | 24 stundas |
 | Spēlētāja turnīru meklēšana | 6 stundas |
@@ -65,7 +65,7 @@ Paziņojumi ir papildiespēja aktīvai lapai, neatkarīga no automātiskās datu
 - Lapa atbild tikai uz pielāgotā domēna: `workers_dev` un `preview_urls` ir izslēgti, tāpēc nav `*.workers.dev` kopijas, kas apietu domēna iestatījumus.
 - Visas ārējās saites (turnīrs, izloze) tiek pārbaudītas ar `chessResultsHref`: tikai `https` uz chess-results.com un tā `S` serveriem, citādi saite ved uz chess-results sākumlapu.
 - Worker pievieno HSTS, `X-Frame-Options: DENY`, `Referrer-Policy` un `Permissions-Policy`. CSP vēl nav, jo ietvara hidratācijas un tēmas skripti ir iekšēji.
-- Lapa un ietvara datu pieprasījumi 20 sekundes tiek kešoti Cloudflare malā (`src/lib/edge-cache.ts`). Atkārtota ielāde nepamodina Durable Object; vaicājuma parametri lapai tiek ignorēti, lai ar tiem nevarētu apiet kešu. Pret apzinātu pārslodzi papildus var pievienot Cloudflare WAF ātruma ierobežojumu.
+- Lapa un ietvara datu pieprasījumi 10 sekundes tiek kešoti Cloudflare malā (`src/lib/edge-cache.ts`). Atkārtota ielāde nepamodina Durable Object; vaicājuma parametri lapai tiek ignorēti, lai ar tiem nevarētu apiet kešu. Pret apzinātu pārslodzi papildus var pievienot Cloudflare WAF ātruma ierobežojumu.
 - GitHub Actions ir piesaistītas konkrētiem commit SHA; Dependabot reizi nedēļā atver atjauninājumu PR (nekas netiek apvienots automātiski).
 
 ## Pārbaudes

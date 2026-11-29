@@ -53,8 +53,8 @@ test("idle history does not cause minute-by-minute source polling",async()=>{
   await h.create().load(idle);h.advance(ACTIVE_TTL+1);await h.create().load(idle);assert.equal(h.times.length,1);
   h.advance(SEARCH_TTL);await h.create().load(idle);assert.equal(h.times.length,2);
 });
-test("active source checks run every minute, independently of visitors",async()=>{
-  assert.equal(ACTIVE_TTL,60_000);const h=harness();await h.create().load(h.job);h.advance(59_000);await h.create().load(h.job);assert.equal(h.times.length,3);h.advance(1_001);await h.create().load(h.job);assert.equal(h.times.length,4);
+test("active source checks run every 30 seconds, independently of visitors",async()=>{
+  assert.equal(ACTIVE_TTL,30_000);const h=harness();await h.create().load(h.job);h.advance(29_000);await h.create().load(h.job);assert.equal(h.times.length,3);h.advance(1_001);await h.create().load(h.job);assert.equal(h.times.length,4);
 });
 test("first failure retries after one minute and retains the cause through restart",async()=>{
   const h=harness();h.statuses.push([500,{}]);const failed=await h.create().load(h.job);assert.equal(failed.ok,false);

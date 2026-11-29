@@ -1,4 +1,5 @@
 import { safeStorage } from "../storage";
+import { isBye, personName } from "./parse";
 import type { Dossier, NextGame } from "./types";
 
 export const ALERT_KEY = "valters-alerts";
@@ -43,8 +44,10 @@ export function storedPairings(): string | null {
 export function pairingBody(key: string): string {
   const [, round, board, color, ...name] = key.split("|");
   const piece = color === "white" ? "baltie" : color === "black" ? "melnie" : "krāsa nav zināma";
+  const opponent = name.join("|");
+  if (isBye(opponent)) return `${round}. kārtā brīva kārta: pretinieka nav, partija nav jāspēlē.`;
   const table = board && board !== "0" ? `${board}. galds` : `${round}. kārta`;
-  return `${table}, ${piece}. pret ${name.join("|")}`;
+  return `${table}, ${piece}. pret ${personName(opponent)}`;
 }
 
 export async function showPairingNotification(body: string) {

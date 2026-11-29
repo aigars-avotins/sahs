@@ -22,6 +22,10 @@ Publiskā lapa ir Cloudflare Worker. Pārlūks nesaņem chess-results sīkdatnes
 
 Aktīvam turnīram vispirms tiek lasīta Valtera kartīte (`art=9`). Ja tajā ir partija bez rezultāta, tā ir nākamais pāris. Papildus tiek lasīta kārtas izloze (`art=2`), lai paņemtu galdiņu, krāsu un kārtas sākuma laiku. Izlozes publicēšanas laiku chess-results nedod, tāpēc lapa to nerāda.
 
+Īstajās chess-results lapās rindas ir `CRg1`/`CRg2` (ne `CRng`), un kolonnas tiek noteiktas pēc galvenes rindas (`CRg1b`: "White", "Result", "Black", "Pts.", "Club/City"); saites ir ar `&amp;snr=`. Ja izlozes lapā redzama cita kārta (vēl neizlozēta kārta), tās vieta netiek izmantota.
+
+**Brīvā kārta (bye).** Kartītē tās rindai nav krāsas un rezultāts ir "- 1" (arī "- ½", "- 0"); punkti tiek ieskaitīti uzreiz pēc izlozes. Tā nekad nav “nākamā spēlējamā” partija, netiek skaitīta nospēlēto partiju statistikā, bet ieskaitās turnīra punktos. Kamēr nākamā kārta nav izlozēta, nākamās partijas kartē rāda “Brīva kārta, 1 punkts ieskaitīts”. 2026-11-28 bye netika atpazīts, tāpēc lietotne palika uz 5. kārtas arī pēc 6. kārtas.
+
 Pretinieka FIDE numurs izlozes rindā parasti nav. Tas tiek lasīts no pretinieka kartītes lauka `Fide-ID`, ja rindā ir `snr`. Pēc tam `spielersuche` tiek izsaukta ar šo numuru. Rezultāts ir `OpponentGlance`: turnīru skaits, labākā vieta un trīs jaunākie turnīri. Gan pretinieka kartīte (`opp:<turnīrs>:<snr>`), gan meklēšana (`glance:<FIDE>`) tiek kešotas ar vēstures intervālu, lai katra atjaunošana tās neatsauktu no jauna; ieraksti tiek izmesti pēc 7 dienām. Nākamās partijas kartē pie pretinieka ir arī viņa punkti šajā turnīrā.
 
 Iepriekšējās savstarpējās partijas netiek meklētas pretinieka profilā. Tās tiek saliktas no Valtera jau ielādētajām partijām pēc vārda.

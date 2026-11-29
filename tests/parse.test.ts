@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayStatus, isBye, parsePlayerCard, parseRoundClock, parseRoundDate, personName, rigaInstant, parseRoundPairing, parseTournamentMeta, pendingGameFromCard, rigaToday } from "../src/lib/chess/parse";
+import { dayStatus, isBye, parseResult, parsePlayerCard, parseRoundClock, parseRoundDate, personName, rigaInstant, parseRoundPairing, parseTournamentMeta, pendingGameFromCard, rigaToday } from "../src/lib/chess/parse";
 import { paceOf, scopedDossier, scoreRate } from "../src/lib/chess/stats";
 import { dossier, fixture } from "./helpers";
-import { buildDossier, parseSearchResults, parseTournamentMeta } from "../src/lib/chess/parse";
+import { buildDossier, countParticipants, parseSearchResults, parseStandings, parseTournamentMeta } from "../src/lib/chess/parse";
 
 test("saved HTML: results, colors and FIDE identities survive extra row attributes", () => {
   const card = parsePlayerCard(fixture("player-card"));
@@ -93,4 +93,40 @@ test("forfeits keep their points but are not played games; byes are not opponent
   const forfeited = data.opponents.find(o => o.meetings.some(g => g.unplayed === "forfeit"));
   assert.equal(forfeited?.games, 0); assert.equal(forfeited?.wins, 0);
   assert.equal(scoreRate(data.tournaments[0].games), null);
+});
+test("a bye (real chess-results markup) is a credited point, not a game to play, and does not hold the next round", () => {
+  const card = parsePlayerCard(fixture("bye-card"));
+  const bye = card.games.find((g) => g.round === 5)!;
+  assert.equal(bye.score, 1); assert.equal(bye.result, "win"); assert.equal(bye.opponent, "bye");
+  assert.equal(pendingGameFromCard(card, "tnr1.aspx"), null);
+  const seat = parseRoundPairing(fixture("bye-round"), "11", 5, "url");
+  assert.equal(seat?.pending, false); assert.equal(seat?.opponent, "brīvs"); assert.equal(seat?.opponentTitle, "");
+  const data = buildDossier({ hits: parseSearchResults(fixture("search")), cards: [card], metas: [parseTournamentMeta(fixture("tournament"))], nextGames: [null], standings: [null], today: "2026-10-24", fetchedAt: "2026-10-24T09:00:00Z", fideId: "11662255" });
+  const games = data.tournaments[0].games;
+  assert.equal(games.find((g) => g.round === 5)?.unplayed, "bye");
+  assert.equal(data.opponents.some((o) => o.name === "bye"), false);
+  assert.equal(data.totals.games, 2); // the bye is not a played game
+});
+test("bye results in other spellings", () => {
+  for (const [raw, score] of [["- 1", 1], ["-½", 0.5], ["- 0", 0], ["+ 1", 1]] as const) assert.equal(parseResult(raw).score, score, raw);
+  assert.equal(parseResult("-").score, 0); assert.equal(parseResult("0-1").score, 0);
+});
+test("live pairing and ranking pages (CRg rows, header columns, encoded links) are read", () => {
+  const white = parseRoundPairing(fixture("round-live"), "11", 6, "url");
+  assert.equal(white?.color, "white"); assert.equal(white?.board, 17); assert.equal(white?.pending, true);
+  assert.equal(white?.opponent, "Liepa, Leons"); assert.equal(white?.opponentSnr, "30"); assert.equal(white?.opponentTitle, "III");
+  assert.equal(white?.opponentPoints, 2); assert.equal(white?.opponentRating, 1350); assert.equal(white?.opponentFed, "EST");
+  const black = parseRoundPairing(fixture("round-live"), "4", 6, "url");
+  assert.equal(black?.color, "black"); assert.equal(black?.opponent, "Kalns, Kārlis"); assert.equal(black?.opponentSnr, "12");
+  assert.equal(parseRoundClock(fixture("round-live")), "18:30");
+  const around = parseStandings(fixture("standings-live"), "Avotiņš, Valters", "11");
+  assert.equal(around?.above?.name, "Bērzs, Ints"); assert.equal(around?.above?.points, 3.5); assert.equal(around?.above?.club, "Rīgas Mats");
+  assert.equal(around?.below?.rank, 31);
+  assert.equal(countParticipants(fixture("standings-live")), 3);
+  assert.equal(parsePlayerCard(fixture("bye-card")).games.find((g) => g.round === 6)?.opponentSnr, "30");
+});
+test("the round number on a pairing page is read, so another round's page is not mistaken for it", async () => {
+  const { parseRoundNumber } = await import("../src/lib/chess/parse");
+  assert.equal(parseRoundNumber(fixture("round-live")), 6);
+  assert.equal(parseRoundNumber("<html><title>x</title></html>"), null);
 });

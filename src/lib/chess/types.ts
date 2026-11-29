@@ -41,6 +41,8 @@ export type NextGame = {
   startsOn?: string;
   opponentSnr?: string;
   glance?: OpponentGlance | null;
+  /** Set when this round is a bye: the points already credited for it. */
+  byePoints?: number | null;
 };
 
 export type OpponentGlance = {

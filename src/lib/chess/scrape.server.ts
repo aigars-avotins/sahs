@@ -1,9 +1,10 @@
 import {
   buildDossier, countParticipants, decodeEntities, parsePlayerCard, parseRoundClock,
   parseRoundPairing, parseSearchResults, parseStandings, parseTournamentMeta,
-  isBye, parseRoundDate, pendingGameFromCard, rigaToday, type CardParse, type SearchHit, type TournamentMeta,
+  isBye, parseRoundDate, parseRoundNumber, pendingGameFromCard, rigaToday, type CardParse, type SearchHit, type TournamentMeta,
 } from "./parse";
 import { EXTRA_PLACE, EXTRA_TOURNAMENTS, PLAYER } from "./config";
+import { chessResultsHref } from "./source-url";
 import { ACTIVE_TTL, HISTORY_TTL, META_TTL, MINUTE, SEARCH_TTL, SourceError, isRefusal, type SourceContext } from "./coordinator.server";
 import type { LoadResult, NextGame, OpponentGlance, Standings } from "./types";
 const FIDE_ID = PLAYER.fideId;
@@ -225,16 +226,33 @@ async function tournamentData(source: SourceContext, hit: SearchHit, today: stri
       const parsed = await source.memo(`round:${hit.id}:${round}`, ACTIVE_TTL, async () => {
         const html = (await request(source, url)).html;
         if (!/<title>[\s\S]*Chess-Results/i.test(html) && !/class=["']CR/i.test(html)) throw new Error("Izlozes lapa nav atpazīta.");
+        // A page for a round that is not paired yet may show another round: ignore its seat then.
+        const shown = parseRoundNumber(html);
+        if (shown != null && shown !== round) return { seat: null, startsAt: "", startsOn: "" };
         return { seat: parseRoundPairing(html, hit.snr, round, url), startsAt: parseRoundClock(html), startsOn: parseRoundDate(html) };
       });
       const when = { startsAt: parsed.startsAt, startsOn: parsed.startsOn || undefined };
       if (parsed.seat?.pending) next = { ...parsed.seat, ...when };
+      else if (parsed.seat && isBye(parsed.seat.opponent)) next = { ...byeRound(round, url, null), ...when };
       else if (next) next = { ...next, url, ...when };
+    }
+    // The latest round was a bye and the next one is not paired yet: that bye is the news
+    // (no opponent, no board; the point is already credited).
+    const latest = [...card.games].sort((a, b) => b.round - a.round)[0];
+    if (!next && latest && isBye(latest.opponent) && latest.round === lastRound) {
+      next = byeRound(latest.round, chessResultsHref(hit.playerHref), latest.score);
     }
     neighbors = await source.memo(`standings:${hit.id}`, 15 * 60_000, async () => parseStandings((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=1`)).html, card.name, hit.snr));
   }
   if (next) next = await withGlance(source, next, hit.id);
   return { hit: { ...hit, endDate }, card, meta, next, neighbors };
+}
+
+function byeRound(round: number, url: string, points: number | null): NextGame {
+  return {
+    round, board: 0, color: "unknown", opponent: "brīvs", opponentTitle: "", opponentRating: null,
+    opponentFed: "", opponentPoints: null, url, startsAt: "", byePoints: points,
+  };
 }
 
 function daysBefore(day: string, days: number): string {

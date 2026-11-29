@@ -74,6 +74,13 @@ export function parseResult(raw: string): { result: GameResult; score: number | 
   if (text === "½" || text === "1/2" || text === "0.5" || text === "=" || text === "½-½") {
     return { result: "draw", score: 0.5 };
   }
+  // Bye rows have no colour, so the result cell reads "- 1" (also "- ½", "- 0"): the points are
+  // entered as soon as the round is paired.
+  const bye = text.match(/^[-+](1|½|1\/2|0\.5|0)$/);
+  if (bye) {
+    const score = bye[1] === "1" ? 1 : bye[1] === "0" ? 0 : 0.5;
+    return { result: score === 1 ? "win" : score === 0 ? "loss" : "draw", score };
+  }
   return { result: "unknown", score: null };
 }
 
@@ -209,7 +216,23 @@ function extractRows(html: string, classPrefix: "CRg" | "CRng"): string[] {
 
 /** Ranking tables: stricter than extractRows, the class must be the row's only attribute. */
 function rankingRows(html: string): string[] {
-  return rowsMatching(html, /<tr class="CRng[12](?:\s[^"]*)?"\s*>/gi);
+  // Real pages use "CRg1 LAT"-style rows; older layouts "CRng1". The header row is "CRg1b".
+  return rowsMatching(html, /<tr class="CRn?g[12](?:\s[^"]*)?"\s*>/gi);
+}
+
+/** Start number from a cell's links; hrefs in raw HTML are entity-encoded ("&amp;snr=11"). */
+function snrIn(html: string | undefined): string | undefined {
+  return html ? decodeEntities(html).match(/[?&]snr=(\d+)/i)?.[1] : undefined;
+}
+
+/** Column titles of a table's header row ("CRg1b"), in cell order. */
+function headerTitles(html: string): string[] {
+  const row = html.match(/<tr class="CRg1b"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+  return [...row.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((match) => cleanText(match[1]));
+}
+
+function federationIn(html: string | undefined): string {
+  return html?.match(/tn_([A-Z]{3})/)?.[1] ?? "";
 }
 
 export type SearchHit = {
@@ -295,7 +318,7 @@ export function parsePlayerCard(html: string): CardParse {
       board: parsePoints(cellText(cells[1])) ?? 0,
       opponent,
       opponentFideId: cells[4].match(/(?:fideid|fide_id|id)=(\d{5,})/i)?.[1],
-      opponentSnr: cells[4].match(/[?&]snr=(\d+)/i)?.[1],
+      opponentSnr: snrIn(cells[4]),
       opponentTitle: cellText(cells[3]),
       opponentRating: rating && rating > 0 ? rating : null,
       opponentFed: cellText(cells[6]),
@@ -375,6 +398,43 @@ function pairingIsPending(raw: string): boolean {
   return !/[01½+]/.test(text) && !text.includes("1/2");
 }
 
+type PairingLayout = {
+  board: number; whiteSnr: number; blackSnr: number; white: number; black: number; result: number;
+  whiteTitle: number; blackTitle: number; whitePts: number; blackPts: number; whiteRtg: number; blackRtg: number;
+  whiteFlag: number; blackFlag: number;
+};
+
+/** Older pairing layout (and the original test fixture), used when the page has no header row. */
+const LEGACY_PAIRING: PairingLayout = {
+  board: 0, whiteSnr: 1, blackSnr: 17, white: 4, black: 12, result: 9, whiteTitle: 3, blackTitle: 11,
+  whitePts: 8, blackPts: 10, whiteRtg: 7, blackRtg: 15, whiteFlag: 6, blackFlag: 14,
+};
+
+/** Columns from the header ("Bo. No. · · White Gr Rtg Pts. Result Pts. · Black Gr Rtg · No."). */
+function pairingLayout(html: string): PairingLayout {
+  const titles = headerTitles(html);
+  const white = titles.indexOf("White");
+  const black = titles.indexOf("Black");
+  const result = titles.indexOf("Result");
+  if (white < 0 || black < 0 || result < 0) return LEGACY_PAIRING;
+  return {
+    board: 0,
+    whiteSnr: titles.indexOf("No."),
+    blackSnr: titles.lastIndexOf("No."),
+    white,
+    black,
+    result,
+    whiteTitle: white - 1,
+    blackTitle: black - 1,
+    whitePts: titles.indexOf("Pts."),
+    blackPts: titles.lastIndexOf("Pts."),
+    whiteRtg: titles.indexOf("Rtg"),
+    blackRtg: titles.lastIndexOf("Rtg"),
+    whiteFlag: white - 2,
+    blackFlag: black + 3,
+  };
+}
+
 export function parseRoundPairing(
   html: string,
   snr: string,
@@ -383,30 +443,38 @@ export function parseRoundPairing(
 ): RoundSeat | null {
   const wanted = snr.trim();
   if (!wanted) return null;
-  for (const row of extractRows(html, "CRng")) {
+  const at = pairingLayout(html);
+  // Live chess-results pages mark pairing rows "CRg1/2"; older ones "CRng1/2".
+  for (const row of [...extractRows(html, "CRng"), ...extractRows(html, "CRg")]) {
     const cells = splitCells(row);
     if (cells.length < 10) continue;
-    const whiteSnr = cells[4]?.match(/[?&]snr=(\d+)/i)?.[1] || cellText(cells[1] ?? "");
-    const blackSnr = cells[12]?.match(/[?&]snr=(\d+)/i)?.[1] || cellText(cells[17] ?? "");
+    const text = (index: number) => cellText(cells[index] ?? "");
+    const whiteSnr = snrIn(cells[at.white]) || text(at.whiteSnr);
+    const blackSnr = snrIn(cells[at.black]) || text(at.blackSnr);
     const isWhite = whiteSnr === wanted;
-    const isBlack = blackSnr === wanted;
+    const isBlack = !isWhite && blackSnr === wanted;
     if (!isWhite && !isBlack) continue;
-    const opponentCell = isWhite ? cells[12] : cells[4];
-    const opponent = cellText(opponentCell ?? "") || "brīvs";
-    const rating = parsePoints(cellText(isWhite ? (cells[15] ?? "") : (cells[7] ?? "")));
+    const side = isWhite
+      ? { name: at.black, title: at.blackTitle, pts: at.blackPts, rtg: at.blackRtg, flag: at.blackFlag }
+      : { name: at.white, title: at.whiteTitle, pts: at.whitePts, rtg: at.whiteRtg, flag: at.whiteFlag };
+    const opponentCell = cells[side.name];
+    // A bye has no opponent link; chess-results writes "bye" in a neighbouring cell and leaves the
+    // result cell empty, which must not read as "still to be played".
+    const bye = !cellText(opponentCell ?? "") || cells.some((cell) => isBye(cellText(cell)));
+    const rating = parsePoints(text(side.rtg));
     return {
       round,
-      board: parsePoints(cellText(cells[0] ?? "")) ?? 0,
+      board: parsePoints(text(at.board)) ?? 0,
       color: isWhite ? "white" : "black",
-      opponent,
-      opponentTitle: cellText(isWhite ? (cells[11] ?? "") : (cells[3] ?? "")),
+      opponent: bye ? "brīvs" : cellText(opponentCell ?? ""),
+      opponentTitle: bye ? "" : text(side.title),
       opponentFideId: opponentCell?.match(/(?:fideid|fide_id|id)=(\d{5,})/i)?.[1],
-      opponentSnr: opponentCell?.match(/[?&]snr=(\d+)/i)?.[1],
+      opponentSnr: bye ? undefined : snrIn(opponentCell),
       opponentRating: rating && rating > 0 ? rating : null,
-      opponentFed: cellText(isWhite ? (cells[14] ?? "") : (cells[6] ?? "")),
-      opponentPoints: parsePoints(cellText(isWhite ? (cells[10] ?? "") : (cells[8] ?? ""))),
+      opponentFed: bye ? "" : federationIn(cells[side.flag]) || text(side.flag),
+      opponentPoints: bye ? null : parsePoints(text(side.pts)),
       url: pageUrl,
-      pending: pairingIsPending(cellText(cells[9] ?? "")),
+      pending: !bye && pairingIsPending(text(at.result)),
       startsAt: "",
     };
   }
@@ -416,7 +484,9 @@ export function parseRoundPairing(
 export function pendingGameFromCard(card: CardParse | null, playerHref: string): NextGame | null {
   if (!card) return null;
   const game = card.games
-    .filter((row) => row.result === "unknown" && row.opponent)
+    // A bye is never "to be played"; if its points were not recognised it must not hold the
+    // next round back (2026-11-28: the app stayed on a round-5 bye after round 6 was played).
+    .filter((row) => row.result === "unknown" && row.opponent && !isBye(row.opponent))
     .sort((a, b) => a.round - b.round)[0];
   if (!game) return null;
   return {
@@ -519,7 +589,14 @@ export function parseRoundDate(html: string): string {
 
 function roundSchedule(html: string): RegExpMatchArray | null {
   const flat = cleanText(html.replace(/<script[\s\S]*?<\/script>/gi, " "));
-  return flat.match(/Round\s+\d+\s+on\s+([\d/]+)\s+at\s+(\d{1,2}:\d{2})/i);
+  return flat.match(/Round\s+(?:\d+)\s+on\s+([\d/]+)\s+at\s+(\d{1,2}:\d{2})/i);
+}
+
+/** The round a pairing page shows, or null; asking for an unpaired round can return another one. */
+export function parseRoundNumber(html: string): number | null {
+  const flat = cleanText(html.replace(/<script[\s\S]*?<\/script>/gi, " "));
+  const found = flat.match(/Round\s+(\d+)\s+on\s+[\d/]+/i)?.[1];
+  return found ? Number(found) : null;
 }
 
 /** Epoch ms of a Riga wall-clock time, independent of the device timezone. */
@@ -555,6 +632,10 @@ export function foldName(value: string): string {
 }
 
 export function parseStandings(html: string, playerName: string, snr?: string): Standings | null {
+  // Live layout: "Rk. SNo · Name sex FED Rtg Club/City Pts. …"; older pages put club/points one column later.
+  const titles = headerTitles(html);
+  const clubAt = titles.indexOf("Club/City") >= 0 ? titles.indexOf("Club/City") : 8;
+  const pointsAt = titles.indexOf("Pts.") >= 0 ? titles.indexOf("Pts.") : 9;
   const people = rankingRows(html)
     .map((row) => {
       const cells = splitCells(row);
@@ -566,9 +647,9 @@ export function parseStandings(html: string, playerName: string, snr?: string): 
       return {
         rank,
         name,
-        snr: cells.join(" ").match(/[?&]snr=(\d+)/i)?.[1],
-        club: cellText(cells[8] ?? ""),
-        points: parsePoints(cellText(cells[9] ?? "")),
+        snr: snrIn(cells.join(" ")),
+        club: cellText(cells[clubAt] ?? ""),
+        points: parsePoints(cellText(cells[pointsAt] ?? "")),
       };
     })
     .filter((row): row is NonNullable<typeof row> => row != null);
@@ -625,6 +706,8 @@ export function buildDossier(input: {
     const name = longerName(meta?.name, card?.tournamentName, hit.tournamentName);
     const games: Game[] = (card?.games ?? []).map((game) => ({
       ...game,
+      // Cards cached by older code may hold results it could not read (e.g. a bye's "- 1").
+      ...(game.score == null && game.resultRaw ? parseResult(game.resultRaw) : {}),
       unplayed: unplayedKind(game),
       tournamentId: hit.id,
       tournamentName: name,
@@ -743,10 +826,8 @@ export function buildDossier(input: {
     tournaments,
     opponents,
     totals: totalsFor(tournaments),
-    partialNote:
-      missing > 0
-        ? "Daļu turnīru lapu neizdevās nolasīt. Spied «Atjaunot», lai mēģinātu vēlreiz."
-        : input.metas.some(meta => meta?.detailsHidden) ? "Daļai vēsturisko turnīru apraksts chess-results ir paslēpts; pieejamās partijas ir ielādētas." : null,
+    // Hidden tournament descriptions are normal on chess-results and need no notice.
+    partialNote: missing > 0 ? "Daļu turnīru lapu neizdevās nolasīt. Spied «Atjaunot», lai mēģinātu vēlreiz." : null,
   };
 }
 

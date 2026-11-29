@@ -152,6 +152,9 @@ type AlertState = {
   toggle: () => void;
 };
 
+/** Client refresh during a tournament; the server's own source interval is the real limit. */
+const LIVE_REFRESH_MS = 20_000;
+
 function usePairingAlerts(dossier: Dossier | null, refreshQuiet: () => Promise<void>): AlertState {
   const [enabled, setEnabled] = useState(false);
   const [note, setNote] = useState("");
@@ -163,12 +166,22 @@ function usePairingAlerts(dossier: Dossier | null, refreshQuiet: () => Promise<v
     setEnabled(safeStorage.get(ALERT_KEY) === "1" && Notification.permission === "granted");
   }, []);
 
+  // During a tournament the page refreshes itself so a new pairing shows up without a tap:
+  // while it is on screen, and also in the background when notifications are on.
   useEffect(() => {
-    if (!enabled || !watching) return;
-    const id = window.setInterval(() => {
-      void refreshQuiet();
-    }, 60_000);
-    return () => window.clearInterval(id);
+    if (!watching) return;
+    const tick = () => {
+      if (document.visibilityState === "visible" || enabled) void refreshQuiet();
+    };
+    const id = window.setInterval(tick, LIVE_REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refreshQuiet();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [enabled, watching, refreshQuiet]);
 
   useEffect(() => {
@@ -644,7 +657,12 @@ function Fact({ label, note, children }: { label: string; note?: string; childre
   return (
     <div className="flex flex-col">
       <dt className="text-sm text-on-pine">{label}</dt>
-      <dd className="mt-1 flex h-14 items-end font-display leading-none tabular-nums">{children}</dd>
+      {/* Baseline row: the invisible strut has the largest size, so "16", "Melnie" and "16:30"
+          sit on one baseline although their sizes differ. */}
+      <dd className="mt-1 flex items-baseline font-display leading-none tabular-nums">
+        <span aria-hidden className="invisible w-0 text-6xl">0</span>
+        {children}
+      </dd>
       {note ? (
         <dd className="mt-1 text-sm font-medium" suppressHydrationWarning>
           {note}
@@ -703,22 +721,28 @@ function NextGameBanner({
         </div>
         <div className="px-5 py-5 sm:px-6">
           <div className="flex items-baseline justify-between gap-3">
-            <p className="text-sm font-medium tracking-wide uppercase">Nākamā partija</p>
+            <p className="text-sm font-medium tracking-wide uppercase">{bye ? "Šī kārta" : "Nākamā partija"}</p>
             <p className="text-sm tabular-nums">{next.round}. kārta</p>
           </div>
           <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-4">
-            <Fact label="Galdiņš">
-              <span className="text-6xl">{next.board > 0 ? next.board : "—"}</span>
-            </Fact>
-            <Fact label="Krāsa">
-              <span className="inline-flex items-center gap-2">
-                <ColorSquare color={next.color} className="sm:hidden" />
-                <span className={next.color === "unknown" ? "text-xl" : "text-3xl"}>
-                  {next.color === "unknown" ? "vēl nav zināma" : colorName(next.color)}
-                </span>
-              </span>
-            </Fact>
-            {next.startsAt ? (
+            {bye ? (
+              <Fact label="Šajā kārtā" note={next.byePoints != null ? `${pointsLabel(next.byePoints)} ieskaitīts` : undefined}>
+                <span className="text-4xl">Brīva kārta</span>
+              </Fact>
+            ) : (
+              <>
+                <Fact label="Galdiņš">
+                  <span className="text-6xl">{next.board > 0 ? next.board : "—"}</span>
+                </Fact>
+                <Fact label="Krāsa">
+                  <ColorSquare color={next.color} className="mr-2 self-center sm:hidden" />
+                  <span className={next.color === "unknown" ? "text-xl" : "text-3xl"}>
+                    {next.color === "unknown" ? "vēl nav zināma" : colorName(next.color)}
+                  </span>
+                </Fact>
+              </>
+            )}
+            {next.startsAt && !bye ? (
               <Fact label="Sākums" note={countdownLabel(next, now)}>
                 <span className="text-4xl">
                   {otherDay ? <span className="mr-2 text-2xl">{otherDay}</span> : null}
@@ -728,14 +752,16 @@ function NextGameBanner({
             ) : null}
           </dl>
           <p className="mt-5 text-xl">
-            {bye ? "Brīva kārta" : `pret ${personName(next.opponent)}${next.opponentTitle ? `, ${next.opponentTitle}` : ""}`}
+            {bye
+              ? "Pretinieka nav: dalībnieku skaits ir nepāra, partija nav jāspēlē."
+              : `pret ${personName(next.opponent)}${next.opponentTitle ? ` (${next.opponentTitle})` : ""}`}
           </p>
           {bye ? null : (
             <>
               <p className="mt-1 text-sm text-on-pine">
                 {historyLine(played)}
-                {next.opponentPoints != null ? ` · šajā turnīrā ${pointsLabel(next.opponentPoints)}` : ""}
                 {next.opponentFed ? ` · ${next.opponentFed}` : ""}
+                {next.opponentPoints != null ? ` · pretiniekam šajā turnīrā ${pointsLabel(next.opponentPoints)}` : ""}
               </p>
               {last ? (
                 <p className="mt-1 text-sm text-on-pine">
@@ -747,7 +773,7 @@ function NextGameBanner({
               {next.glance ? <Glance glance={next.glance} /> : null}
             </>
           )}
-          <p className="mt-1 text-sm text-on-pine">{placeLine(tournament)}</p>
+          {placeLine(tournament) ? <p className="mt-1 text-sm text-on-pine">Valters: {placeLine(tournament)}</p> : null}
           <Neighbors tournament={tournament} light />
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
             <AlertButton alerts={alerts} onPine />
@@ -782,9 +808,9 @@ function LiveStatus({ tournament, alerts }: { tournament: Tournament; alerts: Al
       </p>
       {last ? (
         <p className="mt-2 text-sm text-muted">
-          Pēdējā: {last.round}. kārta
-          {last.board > 0 ? `, ${last.board}. galds` : ""}, {colorName(last.color).toLocaleLowerCase("lv")}, pret{" "}
-          {personName(last.opponent)}.
+          {isBye(last.opponent)
+            ? `Pēdējā: ${last.round}. kārta, brīva kārta${last.score != null ? ` (${pointsLabel(last.score)})` : ""}.`
+            : `Pēdējā: ${last.round}. kārta${last.board > 0 ? `, ${last.board}. galds` : ""}, ${colorName(last.color).toLocaleLowerCase("lv")}, pret ${personName(last.opponent)}.`}
         </p>
       ) : null}
       <Neighbors tournament={tournament} />
@@ -808,12 +834,11 @@ function RoundNote({ dossier, tournament, featured }: { dossier: Dossier; tourna
   if (next) {
     const played = priorGames(dossier, next.opponent);
     const bye = isBye(next.opponent);
+    if (bye) return <p className="mb-3 text-sm">{next.round}. kārtā brīva kārta: pretinieka nav, partija nav jāspēlē.</p>;
     return (
       <p className="mb-3 text-sm">
         Nākamā: {next.round}. kārta, {next.board > 0 ? `${next.board}. galds` : "galds vēl nav zināms"},{" "}
-        {colorName(next.color).toLocaleLowerCase("lv")}
-        {bye ? ", brīva kārta" : ` pret ${personName(next.opponent)}`}.
-        {bye ? "" : ` ${historyLine(played)}.`}
+        {colorName(next.color).toLocaleLowerCase("lv")} pret {personName(next.opponent)}. {historyLine(played)}.
         {next.startsAt ? ` Sākums ${next.startsAt}.` : ""}
       </p>
     );
@@ -1535,11 +1560,11 @@ function GameTable({ games, nextRound }: { games: Game[]; nextRound?: number }) 
     <ol className="grid max-w-3xl gap-1.5">
       {games.map((game) => {
         const upcoming = game.score == null && game.round === nextRound;
-        const details = [
-          colorName(game.color).toLocaleLowerCase("lv"),
-          game.board > 0 ? `${game.board}. galds` : "",
-          game.opponentClub,
-        ].filter(Boolean);
+        const bye = game.unplayed === "bye" || isBye(game.opponent);
+        // A bye has no opponent, colour or real board: chess-results lists it at the last board.
+        const details = bye
+          ? ["pretinieka nav"]
+          : [colorName(game.color).toLocaleLowerCase("lv"), game.board > 0 ? `${game.board}. galds` : "", game.opponentClub].filter(Boolean);
         return (
           <li
             key={`${game.tournamentId}-${game.round}-${game.opponent}`}
@@ -1550,7 +1575,7 @@ function GameTable({ games, nextRound }: { games: Game[]; nextRound?: number }) 
           >
             <span className="hidden text-sm text-muted tabular-nums sm:block">{game.round}.</span>
             <span className="min-w-0">
-              <span className="block truncate font-medium">{game.opponent}</span>
+              <span className="block truncate font-medium">{bye ? "Brīva kārta" : game.opponent}</span>
               <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
                 <span className="shrink-0 sm:hidden">{game.round}. kārta ·</span>
                 <ColorDot color={game.color} />
@@ -1889,7 +1914,9 @@ function RoundLine({ games, scheduled, nextRound }: { games: Game[]; scheduled: 
           const mark =
             score == null ? "" : game?.unplayed === "forfeit" ? (score >= 1 ? "+" : "−") : score >= 1 ? "1" : score > 0 ? "½" : "0";
           const tone =
-            score != null
+            score != null && (game?.unplayed === "bye" || game?.unplayed === "forfeit")
+              ? "border border-line text-ink"
+              : score != null
               ? score >= 1
                 ? "bg-pine text-white"
                 : score > 0
@@ -1932,10 +1959,14 @@ function summaryText(dossier: Dossier): string {
   const next = tournament.nextGame;
   if (next) {
     const played = priorGames(dossier, next.opponent);
-    lines.push(
-      `Nākamā: ${next.round}. kārta, ${next.board > 0 ? `${next.board}. galds, ` : ""}${colorName(next.color).toLocaleLowerCase("lv")} pret ${personName(next.opponent)}. ${historyLine(played)}.`,
-    );
-    if (next.startsAt) lines.push(`Sākums ${next.startsAt}.`);
+    if (isBye(next.opponent)) {
+      lines.push(`${next.round}. kārtā brīva kārta${next.byePoints != null ? `, ${pointsLabel(next.byePoints)} ieskaitīts` : ""}.`);
+    } else {
+      lines.push(
+        `Nākamā: ${next.round}. kārta, ${next.board > 0 ? `${next.board}. galds, ` : ""}${colorName(next.color).toLocaleLowerCase("lv")} pret ${personName(next.opponent)}. ${historyLine(played)}.`,
+      );
+      if (next.startsAt) lines.push(`Sākums ${next.startsAt}.`);
+    }
   }
   if (tournament.standings?.above) {
     lines.push(`Virs: ${tournament.standings.above.name}, ${formatPoints(tournament.standings.above.points)}.`);
@@ -1981,13 +2012,16 @@ function LiveDock({ dossier, tournament }: { dossier: Dossier; tournament: Tourn
   return (
     <div className="border-t border-white/20 bg-pine text-white">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2 sm:px-6">
-        <MiniBoard color={next.color} className="size-12 shrink-0" />
+        {bye ? null : <MiniBoard color={next.color} className="size-12 shrink-0" />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">
-            {next.round}. kārta · {next.board > 0 ? `${next.board}. galds` : "galds nav zināms"} · {colorName(next.color).toLocaleLowerCase("lv")}
-            {next.startsAt ? ` · ${next.startsAt}` : ""}
+            {bye
+              ? `${next.round}. kārta`
+              : `${next.round}. kārta · ${next.board > 0 ? `${next.board}. galds` : "galds nav zināms"} · ${colorName(next.color).toLocaleLowerCase("lv")}${next.startsAt ? ` · ${next.startsAt}` : ""}`}
           </p>
-          <p className="truncate">pret {bye ? "brīvu kārtu" : personName(next.opponent)}</p>
+          <p className="truncate">
+            {bye ? `Brīva kārta${next.byePoints != null ? ` · ${pointsLabel(next.byePoints)} ieskaitīts` : ""}` : `pret ${personName(next.opponent)}`}
+          </p>
           <p className="truncate text-sm text-on-pine">
             {bye ? placeLine(tournament) : `${historyLine(priorGames(dossier, next.opponent))} · ${placeLine(tournament)}`}
           </p>
