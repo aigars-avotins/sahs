@@ -11,12 +11,20 @@ export const SEARCH_TTL = 6 * 60 * MINUTE;
 export const HISTORY_TTL = 7 * 24 * 60 * MINUTE;
 export const META_TTL = 24 * 60 * MINUTE;
 export const REQUEST_GAP = 2_000;
+/** Running tournament at night (Riga 23:00–07:00) or between game days: nothing is paired then. */
+export const QUIET_TTL = 10 * MINUTE;
+/** For a few days after a tournament ends, late final results are rechecked this often. */
+export const FINISH_TTL = 60 * MINUTE;
+/** Days after the end date during which FINISH_TTL applies. */
+export const FINISH_DAYS = 3;
+/** Longest wait after a plain failure while a tournament runs; source refusals keep their own hold. */
+export const LIVE_RETRY_MAX = 2 * MINUTE;
 /**
  * Bump when the dossier shape or its derived numbers change: the saved snapshot is then
  * rebuilt on the next visit. The rebuild reuses cached source pages, so it costs no extra requests
  * for pages that are still fresh.
  */
-export const POLICY = 6;
+export const POLICY = 7;
 
 type Success = Extract<LoadResult, { ok: true }>;
 export type CacheState = {
@@ -37,6 +45,8 @@ export interface StateStore {
 export interface SourceContext {
   /** With `keepStale`, a failed reload (other than a source refusal) returns the previous value instead of throwing. */
   memo<T>(key: string, ttl: number, load: () => Promise<T>, options?: { keepStale?: boolean }): Promise<T>;
+  /** True when the key has a cached value (fresh or not), without loading anything. */
+  has(key: string): boolean;
   request(url: string, init?: RequestInit): Promise<Response>;
 }
 export class SourceError extends Error {
@@ -50,6 +60,39 @@ export class SourceError extends Error {
 export function isRefusal(error: unknown): boolean {
   return error instanceof SourceError && (error.retryAfter > 0 || [403, 429, 503].includes(error.status));
 }
+type Dossier = Success["dossier"];
+
+export function daysBefore(day: string, days: number): string {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - days);
+  return date.toISOString().slice(0, 10);
+}
+
+const isLive = (t: Dossier["tournaments"][number], today: string) => Boolean(t.endDate) && t.startDate <= today && t.endDate >= today;
+
+function rigaHour(at: number): number {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Riga", hour: "2-digit", hourCycle: "h23" }).format(new Date(at)));
+}
+
+/**
+ * How long until the next source check. A running tournament is checked every 30 s, except at
+ * night or on a day without a round (a weekend event between its days); a tournament that just
+ * ended is checked hourly for late results; otherwise every few hours.
+ */
+export function refreshInterval(dossier: Dossier, now: number): number {
+  const today = dossier.today;
+  const live = dossier.tournaments.filter((t) => isLive(t, today));
+  if (live.length) {
+    const hour = rigaHour(now);
+    const night = hour >= 23 || hour < 7;
+    const otherDay = live.every((t) => t.nextGame?.startsOn && t.nextGame.startsOn > today);
+    return night || otherDay ? QUIET_TTL : ACTIVE_TTL;
+  }
+  const since = daysBefore(today, FINISH_DAYS);
+  if (dossier.tournaments.some((t) => t.endDate && t.endDate < today && t.endDate >= since)) return FINISH_TTL;
+  return SEARCH_TTL;
+}
+
 export const emptyState = (): CacheState => ({ version: 2, entries: {}, nextAllowedAt: 0, nextRequestAt: 0, failures: 0 });
 
 /** One coordinator per globally shared player, never one per visitor. */
@@ -128,6 +171,7 @@ export class SourceCoordinator {
     state.nextAllowedAt = this.now() + ACTIVE_TTL;
     await this.store.write(state);
     const context: SourceContext = {
+      has: (key) => key in state.entries,
       memo: async <T,>(key: string, ttl: number, load: () => Promise<T>, options?: { keepStale?: boolean }): Promise<T> => {
         const cached = state.entries[key];
         if (cached && this.now() - cached.at < ttl) return cached.value as T;
@@ -164,17 +208,20 @@ export class SourceCoordinator {
     };
     try {
       const result = await job(context);
-      const active = result.dossier.tournaments.some(t => t.startDate <= result.dossier.today && t.endDate >= result.dossier.today);
+      const today = result.dossier.today;
+      const liveIds = new Set(result.dossier.tournaments.filter((t) => isLive(t, today)).map((t) => t.id));
       state.failures = 0;
       delete state.lastError;
       delete state.retryAfterUntil;
-      state.nextAllowedAt = this.now() + (active ? ACTIVE_TTL : SEARCH_TTL);
+      state.nextAllowedAt = this.now() + refreshInterval(result.dossier, this.now());
       state.snapshot = result;
       // Bound storage; keep source pages for tournaments still in the dossier.
       const ids = new Set(result.dossier.tournaments.map(t => t.id));
       for (const key of Object.keys(state.entries)) {
-        const id = key.match(/^(?:card|meta:shown|meta:open|meta|round|standings|field|opp):(\d+)/)?.[1];
+        const id = key.match(/^(?:card|meta:shown|meta:open|meta|round|standings|field|opp|seen):(\d+)/)?.[1];
         if (id && !ids.has(id)) delete state.entries[key];
+        // Pairing pages, standings and pairing markers matter only while their tournament runs.
+        else if (/^(?:round|standings|seen):/.test(key) && !liveIds.has(key.split(":")[1])) delete state.entries[key];
         // Opponent lookups are not tied to a listed tournament; drop them once they would be refetched anyway.
         else if (/^(?:glance|opp):/.test(key) && this.now() - state.entries[key].at > HISTORY_TTL) delete state.entries[key];
       }
@@ -182,7 +229,11 @@ export class SourceCoordinator {
       return reply(result);
     } catch (error) {
       state.failures += 1;
-      const backoff = Math.min(15 * MINUTE, RETRY_BASE * 2 ** Math.min(state.failures - 1, 4));
+      // While a tournament runs, a passing hiccup (a 500, one odd page) must not hide a new pairing
+      // for a quarter of an hour; refusals (429, captcha) still get their full hold below.
+      const live = state.snapshot?.dossier.tournaments.some((t) => isLive(t, rigaToday(new Date(this.now())))) ?? false;
+      const cap = live && !isRefusal(error) ? LIVE_RETRY_MAX : 15 * MINUTE;
+      const backoff = Math.min(cap, RETRY_BASE * 2 ** Math.min(state.failures - 1, 4));
       state.nextAllowedAt = this.now() + Math.max(backoff, error instanceof SourceError ? error.retryAfter : 0);
       const message = error instanceof Error ? error.message : "Neizdevās nolasīt avotu.";
       state.lastError = message;

@@ -22,7 +22,7 @@ function withSecurityHeaders(response: Response): Response {
 }
 
 /**
- * The 20 s lifetime is only for Cloudflare's edge copy. Browsers must revalidate every time:
+ * The short lifetime (EDGE_SECONDS) is only for Cloudflare's edge copy. Browsers must revalidate every time:
  * the zone's "Browser Cache TTL" (4 h) would otherwise raise a short max-age to hours.
  */
 function forBrowser(response: Response): Response {
@@ -46,6 +46,7 @@ export default {
       stored.headers.set("Cache-Control", `public, max-age=${EDGE_SECONDS}`);
       ctx.waitUntil(cache.put(key, stored));
     }
-    return key ? forBrowser(response) : response;
+    // HEAD of the page gets the same browser rule as its GET (it is never stored at the edge).
+    return key || request.method === "HEAD" ? forBrowser(response) : response;
   },
 };

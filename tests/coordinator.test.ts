@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACTIVE_TTL, HISTORY_TTL, POLICY, SEARCH_TTL, REQUEST_GAP, SourceCoordinator, type CacheState, type SourceContext } from "../src/lib/chess/coordinator.server";
+import { ACTIVE_TTL, FINISH_TTL, HISTORY_TTL, LIVE_RETRY_MAX, POLICY, QUIET_TTL, SEARCH_TTL, REQUEST_GAP, SourceCoordinator, refreshInterval, type CacheState, type SourceContext } from "../src/lib/chess/coordinator.server";
 import { dossier } from "./helpers";
 import type { LoadResult } from "../src/lib/chess/types";
 
@@ -103,4 +103,45 @@ test("a snapshot built by older code is rebuilt on the next visit from cached pa
   await h.create().load(async (source) => { rebuilt += 1; return h.job(source); });
   assert.equal(rebuilt, 1, "the old snapshot must be rebuilt");
   assert.equal(h.state()!.policy, POLICY); assert.equal(h.times.length, before); // memo entries were still fresh
+});
+
+test("live refresh slows down at night and between game days, and checks hourly after the end", () => {
+  const live = dossier(); // the fixture tournament runs on 2026-10-24
+  const noon = Date.parse("2026-10-24T09:00:00Z"); // 12:00 in Riga
+  assert.equal(refreshInterval(live, noon), ACTIVE_TTL);
+  assert.equal(refreshInterval(live, Date.parse("2026-10-24T21:30:00Z")), QUIET_TTL, "00:30 in Riga");
+  assert.equal(refreshInterval(live, Date.parse("2026-10-24T04:30:00Z")), ACTIVE_TTL, "07:30 in Riga");
+  const between = dossier();
+  between.tournaments[0].nextGame = { round: 5, board: 3, color: "white", opponent: "Bērziņš, Jānis", opponentTitle: "", opponentRating: null, opponentFed: "LAT", opponentPoints: 2, url: "", startsAt: "10:00", startsOn: "2026-10-25" };
+  assert.equal(refreshInterval(between, noon), QUIET_TTL, "the next round is tomorrow");
+  const ended = dossier(); ended.today = "2026-10-26";
+  assert.equal(refreshInterval(ended, noon), FINISH_TTL, "late results in the first days after the end");
+  const old = dossier(); old.today = "2026-11-20";
+  assert.equal(refreshInterval(old, noon), SEARCH_TTL);
+});
+
+test("a plain failure during a live tournament retries within two minutes; a refusal keeps its hold", async () => {
+  const h = harness(); await h.create().load(h.job);
+  for (let i = 0; i < 6; i++) { h.advance(LIVE_RETRY_MAX + 1); h.statuses.push([500, {}]); await h.create().load(h.job); }
+  const state = h.state()!;
+  assert.equal(state.failures, 6);
+  assert.ok(state.nextAllowedAt - (h.times.at(-1) ?? 0) <= LIVE_RETRY_MAX + REQUEST_GAP, "backoff is capped while live");
+  h.advance(LIVE_RETRY_MAX + 1); h.statuses.push([429, {}]); await h.create().load(h.job);
+  assert.ok(h.state()!.nextAllowedAt - (h.times.at(-1) ?? 0) > LIVE_RETRY_MAX + REQUEST_GAP, "a 429 is not shortened");
+});
+
+test("pairing pages and markers of tournaments that are no longer running are dropped", async () => {
+  const h = harness();
+  const job = async (source: SourceContext): Promise<Success> => {
+    for (const key of ["round:1466293:5", "standings:1466293", "seen:1466293:5:30"]) await source.memo(key, HISTORY_TTL, async () => 1);
+    const result = await h.job(source);
+    const id = result.dossier.tournaments[0].id;
+    await source.memo(`round:${id}:7`, HISTORY_TTL, async () => 1);
+    result.dossier.tournaments.push({ ...result.dossier.tournaments[0], id: "1466293", startDate: "2026-09-01", endDate: "2026-09-01" });
+    return result;
+  };
+  await h.create().load(job);
+  const keys = Object.keys(h.state()!.entries);
+  assert.ok(!keys.some((key) => key.includes("1466293")), keys.join(","));
+  assert.ok(keys.some((key) => key.startsWith("round:") && !key.includes("1466293")), "the live tournament keeps its page");
 });

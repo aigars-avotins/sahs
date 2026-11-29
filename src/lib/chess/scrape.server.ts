@@ -5,13 +5,11 @@ import {
 } from "./parse";
 import { EXTRA_PLACE, EXTRA_TOURNAMENTS, PLAYER } from "./config";
 import { chessResultsHref } from "./source-url";
-import { ACTIVE_TTL, HISTORY_TTL, META_TTL, MINUTE, SEARCH_TTL, SourceError, isRefusal, type SourceContext } from "./coordinator.server";
+import { ACTIVE_TTL, FINISH_DAYS, FINISH_TTL, HISTORY_TTL, META_TTL, SEARCH_TTL, SourceError, daysBefore, isRefusal, type SourceContext } from "./coordinator.server";
 import type { LoadResult, NextGame, OpponentGlance, Standings } from "./types";
 const FIDE_ID = PLAYER.fideId;
 const UA = "ValtersAssistant/2.0 (personal chess dashboard; +https://kalns.eu)";
 const MAX_TOURNAMENTS = 100;
-/** Card refresh for the first days after a tournament ends, until late final results are in. */
-const FINISH_TTL = 60 * MINUTE;
 const SEARCH_URL = "https://chess-results.com/spielersuche.aspx?lan=1";
 
 function storeCookies(jar: Map<string, string>, response: Response) {
@@ -98,8 +96,18 @@ function glanceFrom(fideId: string, hits: SearchHit[]): OpponentGlance {
   };
 }
 
-async function withGlance(source: SourceContext, next: NextGame, tournamentId: string): Promise<NextGame> {
+/**
+ * Adds the opponent's recent tournaments. A pairing seen for the first time is published without
+ * it: the lookup costs up to three more source requests, which would push the refresh past the
+ * visitor's wait and delay the pairing itself. The next refresh (30 s later) fills it in.
+ */
+export async function withGlance(source: SourceContext, next: NextGame, tournamentId: string): Promise<NextGame> {
   if (isBye(next.opponent)) return next;
+  const seen = `seen:${tournamentId}:${next.round}:${next.opponentSnr || next.opponent}`;
+  if (!source.has(seen)) {
+    await source.memo(seen, HISTORY_TTL, async () => true);
+    return next;
+  }
   try {
     let fide = next.opponentFideId && next.opponentFideId !== "0" ? next.opponentFideId : "";
     if (!fide && next.opponentSnr) {
@@ -205,10 +213,11 @@ async function tournamentData(source: SourceContext, hit: SearchHit, today: stri
     if (size) meta.fieldSize = size;
   }
   const endDate = meta.eventDate || hit.endDate;
-  const active = meta.startDate <= today && endDate >= today;
+  // Same rule as the page: without a published start date the end date is the start.
+  const active = Boolean(endDate) && (meta.startDate || endDate) <= today && endDate >= today;
   onActive(active);
   // The final round's result often appears after the last visit of the day: re-check hourly for a few days.
-  const justEnded = !active && Boolean(endDate) && endDate < today && endDate >= daysBefore(today, 3);
+  const justEnded = !active && Boolean(endDate) && endDate < today && endDate >= daysBefore(today, FINISH_DAYS);
   const card = await source.memo(`card:${hit.id}`, active ? ACTIVE_TTL : justEnded ? FINISH_TTL : HISTORY_TTL, async () => {
     const parsed = parsePlayerCard((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=9&snr=${hit.snr}`)).html);
     const normalize = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z]/g, "");
@@ -223,14 +232,14 @@ async function tournamentData(source: SourceContext, hit: SearchHit, today: stri
     const round = next?.round || lastRound + 1;
     if (round <= (meta.roundsScheduled ?? round)) {
       const url = `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=2&rd=${round}&flag=30`;
-      const parsed = await source.memo(`round:${hit.id}:${round}`, ACTIVE_TTL, async () => {
+      const parsed = await optional(source.memo(`round:${hit.id}:${round}`, ACTIVE_TTL, async () => {
         const html = (await request(source, url)).html;
         if (!/<title>[\s\S]*Chess-Results/i.test(html) && !/class=["']CR/i.test(html)) throw new Error("Izlozes lapa nav atpazīta.");
         // A page for a round that is not paired yet may show another round: ignore its seat then.
         const shown = parseRoundNumber(html);
         if (shown != null && shown !== round) return { seat: null, startsAt: "", startsOn: "" };
         return { seat: parseRoundPairing(html, hit.snr, round, url), startsAt: parseRoundClock(html), startsOn: parseRoundDate(html) };
-      });
+      }, { keepStale: true }), { seat: null, startsAt: "", startsOn: "" });
       const when = { startsAt: parsed.startsAt, startsOn: parsed.startsOn || undefined };
       if (parsed.seat?.pending) next = { ...parsed.seat, ...when };
       else if (parsed.seat && isBye(parsed.seat.opponent)) next = { ...byeRound(round, url, null), ...when };
@@ -242,7 +251,10 @@ async function tournamentData(source: SourceContext, hit: SearchHit, today: stri
     if (!next && latest && isBye(latest.opponent) && latest.round === lastRound) {
       next = byeRound(latest.round, chessResultsHref(hit.playerHref), latest.score);
     }
-    neighbors = await source.memo(`standings:${hit.id}`, 15 * 60_000, async () => parseStandings((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=1`)).html, card.name, hit.snr));
+    neighbors = await optional(
+      source.memo(`standings:${hit.id}`, 15 * 60_000, async () => parseStandings((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=1`)).html, card.name, hit.snr), { keepStale: true }),
+      null,
+    );
   }
   if (next) next = await withGlance(source, next, hit.id);
   return { hit: { ...hit, endDate }, card, meta, next, neighbors };
@@ -255,10 +267,17 @@ function byeRound(round: number, url: string, points: number | null): NextGame {
   };
 }
 
-function daysBefore(day: string, days: number): string {
-  const date = new Date(`${day}T12:00:00Z`);
-  date.setUTCDate(date.getUTCDate() - days);
-  return date.toISOString().slice(0, 10);
+/**
+ * The pairing and standings pages add to the player card but must not stop a live refresh: a
+ * passing error there leaves the card's games and pending pairing in place. Refusals still abort.
+ */
+export async function optional<T>(work: Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if (isRefusal(error)) throw error;
+    return fallback;
+  }
 }
 
 export async function loadDossier(): Promise<LoadResult> {

@@ -41,6 +41,10 @@ export function storedPairings(): string | null {
   return safeStorage.get(SEEN_KEY);
 }
 
+export function pairingTitle(key: string): string {
+  return isBye(key.split("|").slice(4).join("|")) ? "Brīva kārta" : "Nākamā partija";
+}
+
 export function pairingBody(key: string): string {
   const [, round, board, color, ...name] = key.split("|");
   const piece = color === "white" ? "baltie" : color === "black" ? "melnie" : "krāsa nav zināma";
@@ -50,10 +54,9 @@ export function pairingBody(key: string): string {
   return `${table}, ${piece}. pret ${personName(opponent)}`;
 }
 
-export async function showPairingNotification(body: string) {
+export async function showPairingNotification(title: string, body: string) {
   if (typeof window === "undefined" || typeof Notification === "undefined") return;
   if (Notification.permission !== "granted") return;
-  const title = "Nākamā partija";
   try {
     const ready = navigator.serviceWorker?.ready;
     const registration = ready ? await Promise.race([ready, timeout(1200)]) : null;

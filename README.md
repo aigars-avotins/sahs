@@ -8,19 +8,20 @@ Visi apmeklētāji izmanto vienu servera kešatmiņu. Poga **Atjaunot**, automā
 
 | Dati | Minimālais intervāls |
 | --- | --- |
-| Aktīva turnīra spēlētāja kartīte un nākamās kārtas izloze | 30 sekundes (atvērta lapa pati jautā ik pēc 20 s, Cloudflare kešs 10 s; jauna izloze parādās parasti ~30–60 s laikā) |
+| Aktīva turnīra spēlētāja kartīte un nākamās kārtas izloze | 30 sekundes (atvērta lapa pati jautā ik pēc 20 s, Cloudflare kešs 10 s; jauna izloze parādās parasti ~30–60 s laikā; pretinieka kopsavilkums seko nākamajā atjaunošanā, lai neaizkavētu pašu izlozi) |
+| Aktīvs turnīrs naktī (Rīgā 23:00–07:00) vai dienā bez kārtas (divu dienu turnīra starplaiks) | 10 minūtes |
 | Aktīvā turnīra vietu kaimiņi | 15 minūtes |
 | Turnīra apraksts un datumi | 24 stundas |
-| Spēlētāja turnīru meklēšana | 6 stundas |
-| Nākotnes un vēsturisko turnīru kartītes | 7 dienas (aktīvajam turnīram pārslēdzas uz 1 minūti) |
-| Kartīte pirmās 3 dienas pēc turnīra beigām (vēlu ievadīti pēdējās kārtas rezultāti) | 1 stunda |
+| Spēlētāja turnīru meklēšana (un visa atjaunošana, ja neviens turnīrs nenotiek) | 6 stundas |
+| Nākotnes un vēsturisko turnīru kartītes | 7 dienas (aktīvajam turnīram pārslēdzas uz 30 sekundēm) |
+| Kartīte un visa atjaunošana pirmās 3 dienas pēc turnīra beigām (vēlu ievadīti pēdējās kārtas rezultāti) | 1 stunda |
 | Nākamā pretinieka kartīte (FIDE numuram) un viņa turnīru meklēšana | 7 dienas |
 
 - Vienlaicīgi ienākušie pieprasījumi tiek apvienoti. Avota pieprasījumi ir secīgi, ar vismaz 2 sekunžu atstarpi.
 - Nav cron vai fonā darbojošās avota aptaujas bez apmeklētājiem. Atjaunošanu sāk tikai apmeklējums; ja tā ilgst vairāk par 10 sekundēm, apmeklētājs uzreiz saņem pēdējos derīgos datus, bet ielāde turpinās fonā (Durable Object alarm to pabeidz arī pēc objekta izlikšanas) un jaunie dati ir nākamajam apmeklējumam. Paslēpta lapa un bezsaistes režīms neaptaujā serveri.
-- Pēc pirmās kļūmes atkārtota pārbaude pēc 1 minūtes; secīgām kļūmēm — 2, 4, 8 un līdz 15 minūtēm. Avota `Retry-After` vienmēr ir saistošs, arī ja tas ir ilgāks; atpazītai cilvēka pārbaudes lapai — 15 minūšu aizture. Sākotnējais kļūdas iemesls tiek saglabāts un parādīts arī aiztures laikā.
+- Pēc pirmās kļūmes atkārtota pārbaude pēc 1 minūtes; secīgām kļūmēm — 2, 4, 8 un līdz 15 minūtēm; kamēr turnīrs notiek, parastai kļūmei ne ilgāk par 2 minūtēm (avota atteikumam aizture netiek saīsināta). Avota `Retry-After` vienmēr ir saistošs, arī ja tas ir ilgāks; atpazītai cilvēka pārbaudes lapai — 15 minūšu aizture. Sākotnējais kļūdas iemesls tiek saglabāts un parādīts arī aiztures laikā.
 - Avota atteikums (403, 429, 503, `Retry-After` vai cilvēka pārbaude) vienmēr aptur visu ielādes ciklu un nonāk aizturē, arī ja tas notiek neobligātā pieprasījumā (pretinieka kopsavilkums, dalībnieku skaits, turnīra apraksts).
-- Citas kļūdas: neatpazīts HTML un cita spēlētāja kartīte neaizstāj iepriekšējos derīgos datus. Ja salūzt viena vēsturiska turnīra lapa, tiek rādīti tās pēdējie derīgie dati vai turnīrs atzīmēts kā daļēji nolasīts, bet pārējie turnīri un notiekošais turnīrs atjaunojas. Notiekoša turnīra kļūda aptur ciklu, lai netiktu rādīts turnīrs bez partijām.
+- Citas kļūdas: neatpazīts HTML un cita spēlētāja kartīte neaizstāj iepriekšējos derīgos datus. Ja salūzt viena vēsturiska turnīra lapa, tiek rādīti tās pēdējie derīgie dati vai turnīrs atzīmēts kā daļēji nolasīts, bet pārējie turnīri un notiekošais turnīrs atjaunojas. Notiekoša turnīra kartītes kļūda aptur ciklu, lai netiktu rādīts turnīrs bez partijām; izlozes lapas vai vietu tabulas kļūda ciklu neaptur (paliek iepriekšējā kopija vai kartītes dati). Izlozes un vietu lapas glabājas tikai, kamēr turnīrs notiek.
 - Drošības alarm (pabeigt lēnu atjaunošanu pēc objekta izlikšanas) tiek atcelts, kad atjaunošana pabeidzas, tāpēc tas nekļūst par atjaunošanu bez apmeklētāja.
 - Aizture, parsētās lapas un pēdējais derīgais kopsavilkums saglabājas pēc servera pārstartēšanas. Arī neveiksmīga pirmā ielāde saglabā aizturi.
 - Pirmā ielāde (tukša kešatmiņa) ir lēnāka un vienīgā, kurā apmeklētājs gaida, jo vēsture jānolasa ar pauzēm. Turpmāk avots tiek pieprasīts tikai novecojušajām kešatmiņas daļām.

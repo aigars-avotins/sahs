@@ -93,3 +93,27 @@ test('scraped links stay on chess-results over HTTPS', async () => {
     assert.equal(chessResultsHref(bad), 'https://chess-results.com/', bad);
   }
 });
+
+test('a new pairing is published before the opponent lookup, which follows on the next refresh', async () => {
+  const { withGlance } = await import('../src/lib/chess/scrape.server');
+  const entries = new Map<string, unknown>(); const requests: string[] = [];
+  const source = {
+    has: (key: string) => entries.has(key),
+    memo: async <T,>(key: string, _ttl: number, load: () => Promise<T>) => { if (!entries.has(key)) entries.set(key, await load()); return entries.get(key) as T; },
+    request: async (url: string) => { requests.push(url); return new Response('<html></html>'); },
+  };
+  const next = { round: 6, board: 17, color: 'white' as const, opponent: 'Shelemetev, Leon', opponentSnr: '30', opponentTitle: '', opponentRating: null, opponentFed: 'LAT', opponentPoints: 3, url: '', startsAt: '' };
+  const first = await withGlance(source, next, '1466293');
+  assert.equal(requests.length, 0, 'no lookups the first time');
+  assert.equal(first.glance, undefined);
+  await withGlance(source, next, '1466293');
+  assert.ok(requests.length > 0, 'the lookup runs on the following refresh');
+});
+
+test('an optional page failure falls back, but a refusal still aborts', async () => {
+  const { optional } = await import('../src/lib/chess/scrape.server');
+  const { SourceError } = await import('../src/lib/chess/coordinator.server');
+  assert.equal(await optional(Promise.reject(new SourceError('500', 0, 500)), 'kept'), 'kept');
+  assert.equal(await optional(Promise.reject(new Error('layout')), null), null);
+  await assert.rejects(optional(Promise.reject(new SourceError('429', 0, 429)), null));
+});

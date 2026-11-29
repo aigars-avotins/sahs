@@ -17,6 +17,7 @@ import {
   ALERT_KEY,
   freshPairings,
   pairingBody,
+  pairingTitle,
   pairingKeys,
   rememberPairings,
   shouldWatch,
@@ -51,6 +52,8 @@ import {
   formatDate,
   formatPoints,
   formatStamp,
+  byeLine,
+  byeName,
   isBye,
   isPlayed,
   isoDate,
@@ -72,6 +75,11 @@ function freshnessLabel(iso: string, now: number): string {
   const hours = Math.floor(mins / 60);
   if (hours < 48) return `pirms ${hours} h`;
   return `pirms ${Math.floor(hours / 24)} d`;
+}
+
+/** "1 punkts ieskaitīts"; nothing for 0 points or before the points are entered. */
+function byeNote(points: number | null | undefined): string | undefined {
+  return points != null && points > 0 ? `${pointsLabel(points)} ieskaitīts` : undefined;
 }
 
 function pointsLabel(value: number | null): string {
@@ -193,7 +201,7 @@ function usePairingAlerts(dossier: Dossier | null, refreshQuiet: () => Promise<v
       return;
     }
     rememberPairings(current);
-    for (const key of fresh) void showPairingNotification(pairingBody(key));
+    for (const key of fresh) void showPairingNotification(pairingTitle(key), pairingBody(key));
   }, [enabled, signature, dossier]);
 
   async function toggle() {
@@ -327,7 +335,7 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
         <a className="underline decoration-line underline-offset-4" href="https://chess-results.com/" target="_blank" rel="noreferrer">
           chess-results.com
         </a>
-        . Atsvaidzini turnīra laikā ar pogu Atjaunot. Atjaunots {formatStamp(result.dossier.fetchedAt)}.
+        . Turnīra laikā lapa atjaunojas pati. Atjaunots {formatStamp(result.dossier.fetchedAt)}.
       </footer>
     </Shell>
   );
@@ -726,8 +734,8 @@ function NextGameBanner({
           </div>
           <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-4">
             {bye ? (
-              <Fact label="Šajā kārtā" note={next.byePoints != null ? `${pointsLabel(next.byePoints)} ieskaitīts` : undefined}>
-                <span className="text-4xl">Brīva kārta</span>
+              <Fact label="Šajā kārtā" note={byeNote(next.byePoints)}>
+                <span className="text-4xl">{byeName(next.byePoints)}</span>
               </Fact>
             ) : (
               <>
@@ -753,7 +761,7 @@ function NextGameBanner({
           </dl>
           <p className="mt-5 text-xl">
             {bye
-              ? "Pretinieka nav: dalībnieku skaits ir nepāra, partija nav jāspēlē."
+              ? byeLine(next.byePoints)
               : `pret ${personName(next.opponent)}${next.opponentTitle ? ` (${next.opponentTitle})` : ""}`}
           </p>
           {bye ? null : (
@@ -804,12 +812,12 @@ function LiveStatus({ tournament, alerts }: { tournament: Tournament; alerts: Al
           ? `Nākamā kārta vēl nav chess-results. Nospēlētas ${played}${tournament.roundsScheduled ? ` no ${tournament.roundsScheduled}` : ""} kārtām.`
           : finished
             ? `Visas ${tournament.roundsScheduled} kārtas ir nospēlētas. Nākamajā turnīrā te parādīsies galdiņš un krāsa.`
-            : `${playedRounds(played)}${tournament.roundsScheduled ? ` no ${tournament.roundsScheduled}` : ". Kārtu skaits chess-results nav publicēts"}. Nākamā izloze parādīsies pēc atjaunošanas.`}
+            : `${playedRounds(played)}${tournament.roundsScheduled ? ` no ${tournament.roundsScheduled}` : ". Kārtu skaits chess-results nav publicēts"}. Nākamā izloze te parādīsies pati.`}
       </p>
       {last ? (
         <p className="mt-2 text-sm text-muted">
           {isBye(last.opponent)
-            ? `Pēdējā: ${last.round}. kārta, brīva kārta${last.score != null ? ` (${pointsLabel(last.score)})` : ""}.`
+            ? `Pēdējā: ${last.round}. kārta, ${byeName(last.score).toLocaleLowerCase("lv")}${last.score != null ? ` (${pointsLabel(last.score)})` : ""}.`
             : `Pēdējā: ${last.round}. kārta${last.board > 0 ? `, ${last.board}. galds` : ""}, ${colorName(last.color).toLocaleLowerCase("lv")}, pret ${personName(last.opponent)}.`}
         </p>
       ) : null}
@@ -834,7 +842,7 @@ function RoundNote({ dossier, tournament, featured }: { dossier: Dossier; tourna
   if (next) {
     const played = priorGames(dossier, next.opponent);
     const bye = isBye(next.opponent);
-    if (bye) return <p className="mb-3 text-sm">{next.round}. kārtā brīva kārta: pretinieka nav, partija nav jāspēlē.</p>;
+    if (bye) return <p className="mb-3 text-sm">{next.round}. kārta: {byeLine(next.byePoints)}</p>;
     return (
       <p className="mb-3 text-sm">
         Nākamā: {next.round}. kārta, {next.board > 0 ? `${next.board}. galds` : "galds vēl nav zināms"},{" "}
@@ -844,7 +852,7 @@ function RoundNote({ dossier, tournament, featured }: { dossier: Dossier; tourna
     );
   }
   if (tournament.awaitingPairing) {
-    return <p className="mb-3 text-sm text-brass">Nākamā izloze vēl nav publicēta. Spied «Atjaunot».</p>;
+    return <p className="mb-3 text-sm text-brass">Nākamā izloze vēl nav publicēta. Lapa to pārbauda pati.</p>;
   }
   return null;
 }
@@ -1960,7 +1968,8 @@ function summaryText(dossier: Dossier): string {
   if (next) {
     const played = priorGames(dossier, next.opponent);
     if (isBye(next.opponent)) {
-      lines.push(`${next.round}. kārtā brīva kārta${next.byePoints != null ? `, ${pointsLabel(next.byePoints)} ieskaitīts` : ""}.`);
+      const note = byeNote(next.byePoints);
+      lines.push(`${next.round}. kārta: ${byeName(next.byePoints).toLocaleLowerCase("lv")}${note ? `, ${note}` : ""}.`);
     } else {
       lines.push(
         `Nākamā: ${next.round}. kārta, ${next.board > 0 ? `${next.board}. galds, ` : ""}${colorName(next.color).toLocaleLowerCase("lv")} pret ${personName(next.opponent)}. ${historyLine(played)}.`,
@@ -2020,7 +2029,7 @@ function LiveDock({ dossier, tournament }: { dossier: Dossier; tournament: Tourn
               : `${next.round}. kārta · ${next.board > 0 ? `${next.board}. galds` : "galds nav zināms"} · ${colorName(next.color).toLocaleLowerCase("lv")}${next.startsAt ? ` · ${next.startsAt}` : ""}`}
           </p>
           <p className="truncate">
-            {bye ? `Brīva kārta${next.byePoints != null ? ` · ${pointsLabel(next.byePoints)} ieskaitīts` : ""}` : `pret ${personName(next.opponent)}`}
+            {bye ? [byeName(next.byePoints), byeNote(next.byePoints)].filter(Boolean).join(" · ") : `pret ${personName(next.opponent)}`}
           </p>
           <p className="truncate text-sm text-on-pine">
             {bye ? placeLine(tournament) : `${historyLine(priorGames(dossier, next.opponent))} · ${placeLine(tournament)}`}

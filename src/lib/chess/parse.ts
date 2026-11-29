@@ -528,6 +528,18 @@ function opponentKey(game: Game, identities: Map<string, Set<string>>): string {
   return `name:${nameKey(game)}::${foldName(game.opponentClub)}`;
 }
 
+/** Short name of a bye round: 0 points means the player was left out of the pairing. */
+export function byeName(points: number | null | undefined): string {
+  return points === 0 ? "Nav izlozēts" : "Brīva kārta";
+}
+
+/** One sentence on a bye; null points means paired as a bye, points not entered yet. */
+export function byeLine(points: number | null | undefined): string {
+  if (points === 0) return "Šajā kārtā nav izlozēts: partija nav jāspēlē, punkti netiek ieskaitīti.";
+  if (points != null && points > 0 && points < 1) return "Pretinieka nav: kārta izlaista ar ½ punktu, partija nav jāspēlē.";
+  return "Pretinieka nav: dalībnieku skaits ir nepāra, partija nav jāspēlē.";
+}
+
 export function isBye(name: string): boolean {
   return /^(brīvs|bye|spielfrei|not paired|nicht gepaart)$/i.test(name.trim());
 }
