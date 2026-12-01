@@ -24,7 +24,7 @@ export const LIVE_RETRY_MAX = 2 * MINUTE;
  * rebuilt on the next visit. The rebuild reuses cached source pages, so it costs no extra requests
  * for pages that are still fresh.
  */
-export const POLICY = 7;
+export const POLICY = 8;
 
 type Success = Extract<LoadResult, { ok: true }>;
 export type CacheState = {
@@ -230,12 +230,18 @@ export class SourceCoordinator {
       state.nextAllowedAt = this.now() + refreshInterval(result.dossier, this.now());
       state.snapshot = result;
       // Bound storage; keep source pages for tournaments still in the dossier.
-      const ids = new Set(result.dossier.tournaments.map(t => t.id));
+      const ids = new Set([...result.dossier.tournaments, ...(result.dossier.upcoming ?? [])].map(t => t.id));
       for (const key of Object.keys(state.entries)) {
-        const id = key.match(/^(?:card|meta:shown|meta:open|meta|round|standings|field|opp|seen):(\d+)/)?.[1];
-        if (id && !ids.has(id)) delete state.entries[key];
+        const id = key.match(/^(?:card|meta:shown|meta:open|meta:v2|meta|round|standings|ranking|final|sched|field|opp|oppday|seen):(\d+)/)?.[1];
+        // Pages of upcoming candidates that were not shown (another level, unreadable) are kept for a
+        // day, so the same candidates are not asked for again on every refresh.
+        if (id && !ids.has(id)) {
+          if (!key.startsWith("meta:v2:") || this.now() - state.entries[key].at > META_TTL) delete state.entries[key];
+        }
         // Pairing pages, standings and pairing markers matter only while their tournament runs.
-        else if (/^(?:round|standings|seen):/.test(key) && !liveIds.has(key.split(":")[1])) delete state.entries[key];
+        // Superseded keys: tournament pages are now kept as meta:v2, rankings as ranking/final.
+        else if (/^(?:meta:shown|standings|opp):/.test(key)) delete state.entries[key];
+        else if (/^(?:round|ranking|seen|oppday):/.test(key) && !liveIds.has(key.split(":")[1])) delete state.entries[key];
         // Opponent lookups are not tied to a listed tournament; drop them once they would be refetched anyway.
         else if (/^(?:glance|opp):/.test(key) && this.now() - state.entries[key].at > HISTORY_TTL) delete state.entries[key];
       }

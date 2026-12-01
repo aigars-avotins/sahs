@@ -1,0 +1,601 @@
+import { useEffect, useState } from "react";
+import { CalendarPlus, CheckCircle2, Clock, ExternalLink, Share2, Target } from "lucide-react";
+import { formatDate, formatPoints, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
+import { safeStorage } from "@/lib/storage";
+import { chessResultsHref } from "@/lib/chess/source-url";
+import {
+  FIDE_FLOOR,
+  FIDE_MIN_GAMES,
+  currentClass,
+  fidePath,
+  gameMinutes,
+  nextClassStep,
+  normFor,
+  projectedPlace,
+  seriesGroups,
+  stageOf,
+  type NormResult,
+} from "@/lib/chess/progress";
+import { sportClass } from "@/lib/chess/insights";
+import type { Dossier, Game, NextGame, Tournament, Upcoming } from "@/lib/chess/types";
+
+const box = "min-w-0 rounded-2xl border border-line bg-surface p-4";
+
+function pts(value: number | null | undefined): string {
+  if (value == null) return "—";
+  const shown = formatPoints(value);
+  const whole = Math.floor(value + 1e-9);
+  const half = Math.abs(value - whole - 0.5) < 0.01;
+  if (half) return `${shown} punkta`;
+  return `${shown} ${whole % 10 === 1 && whole % 100 !== 11 ? "punkts" : "punkti"}`;
+}
+
+function roundWord(count: number): string {
+  return count % 10 === 1 && count % 100 !== 11 ? "kārtas" : "kārtām";
+}
+
+/* ---------- 1. Sports class ---------- */
+
+function normSentence(norm: NormResult): string {
+  const base = `${norm.target} klases norma: ${norm.percent}% jeb ${formatPoints(norm.needed)} no ${norm.played + norm.remaining}`;
+  if (norm.remaining > 0) {
+    if (!norm.possible) return `${base}. Šajā turnīrā to vairs nevar izpildīt.`;
+    return norm.toGo === 0
+      ? `${base}. Jau savākts, atliek nospēlēt visas kārtas.`
+      : `${base}. Vajag vēl ${formatPoints(norm.toGo)} no ${norm.remaining} ${roundWord(norm.remaining)}.`;
+  }
+  if (norm.met) return `${base}. Izpildīta${norm.firstPlace && norm.points < norm.needed ? " ar 1. vietu" : ""}.`;
+  if (norm.played + norm.remaining < 7) return `${base}. Par maz partiju (vajag vismaz 7).`;
+  return `${base}. Pietrūka ${formatPoints(norm.shortBy)} ${norm.shortBy === 0.5 ? "punkta" : "punktu"}.`;
+}
+
+/** One line under a tournament: the class norm it offers and how it went. */
+export function NormLine({ tournament, light = false }: { tournament: Tournament; light?: boolean }) {
+  const norm = normFor(tournament);
+  if (!norm || (norm.played === 0 && norm.remaining === 0)) return null;
+  return (
+    <p className={`text-sm ${light ? "mt-1 text-on-pine" : "mb-2 " + (norm.met ? "text-pine" : "text-muted")}`}>
+      {norm.met ? <CheckCircle2 className="mr-1 inline size-4 align-[-3px]" aria-hidden /> : null}
+      {normSentence(norm)}
+    </p>
+  );
+}
+
+export function ClassCard({ dossier }: { dossier: Dossier }) {
+  const current = currentClass(dossier.tournaments);
+  const step = nextClassStep(current.label);
+  const norms = dossier.tournaments
+    .map((tournament) => ({ tournament, norm: normFor(tournament) }))
+    .filter((row): row is { tournament: Tournament; norm: NormResult } => row.norm != null && row.norm.played > 0)
+    .slice(0, 6);
+  return (
+    <section className={box}>
+      <h3 className="text-xl">Ceļš uz nākamo sporta klasi</h3>
+      <p className="mt-1 text-sm">
+        {current.label ? (
+          <>
+            Tagad: <strong>{current.label} sporta klase</strong>
+            {current.source === "list" ? " (pēc chess-results turnīra tabulas)" : " (pēc izpildītajām normām)"}.
+          </>
+        ) : (
+          "Sporta klase chess-results vēl nav redzama."
+        )}
+        {step ? ` Nākamā: ${step.target} klase — ${step.tournamentFor} turnīrā jāsavāc vismaz ${step.percent}% punktu vai jāuzvar turnīrā.` : ""}
+      </p>
+      {norms.length ? (
+        <ul className="mt-3 grid grid-cols-1 gap-2">
+          {norms.map(({ tournament, norm }) => (
+            <li key={tournament.id} className="flex min-w-0 items-start gap-2 text-sm">
+              <span
+                aria-hidden
+                className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-medium ${norm.met ? "bg-pine text-white" : norm.remaining ? "border border-pine text-pine" : "bg-bg-deep text-muted"}`}
+              >
+                {norm.target}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{tournament.name.replace(/[“”]/g, "")}</span>
+                <span className="text-muted">
+                  {formatDate(tournament.endDate)} · {formatPoints(norm.points)} no {norm.played} · {normSentence(norm).split(". ").slice(1).join(". ")}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="mt-3 text-xs text-muted">
+        Pēc LŠF noteikumiem (2024): normu vērtē tikai klasifikācijas turnīros, Šveices sistēmā vajag vismaz 7 partijas, uzvaras bez
+        spēles un brīvās kārtas neskaita, normu noapaļo līdz pusei punkta. Klasi piešķir kluba vai sporta skolas vadītājs.
+      </p>
+    </section>
+  );
+}
+
+/* ---------- 2. FIDE rating ---------- */
+
+export function FideCard({ dossier }: { dossier: Dossier }) {
+  if (dossier.player.rating && dossier.player.rating > 0) {
+    return (
+      <section className={box}>
+        <h3 className="text-xl">FIDE reitings</h3>
+        <p className="mt-1 font-display text-4xl text-pine tabular-nums">{dossier.player.rating}</p>
+      </section>
+    );
+  }
+  const path = fidePath(dossier.tournaments, dossier.today);
+  const rated = dossier.upcoming.filter((row) => row.fideRated).length + dossier.tournaments.filter((t) => t.fideRated && t.endDate >= dossier.today).length;
+  if (!path.counted.length && !path.disregarded.length && !rated) return null;
+  const counted = path.counted.length;
+  return (
+    <section className={box}>
+      <h3 className="text-xl">Ceļš uz pirmo FIDE reitingu (ātrais šahs)</h3>
+      <div className="mt-2 flex items-center gap-1.5" aria-label={`${Math.min(counted, FIDE_MIN_GAMES)} no ${FIDE_MIN_GAMES} partijām`}>
+        {Array.from({ length: FIDE_MIN_GAMES }, (_, index) => (
+          <span key={index} className={`h-2.5 flex-1 rounded-full ${index < counted ? "bg-pine" : "bg-line"}`} />
+        ))}
+      </div>
+      <p className="mt-2 text-sm">
+        {counted >= FIDE_MIN_GAMES
+          ? `${counted} ieskaitītas partijas pret reitingotiem pretiniekiem.`
+          : `${counted} no ${FIDE_MIN_GAMES} vajadzīgajām partijām pret pretiniekiem ar FIDE reitingu. Vēl ${path.needed}.`}
+        {path.estimate != null
+          ? ` Ja aprēķinātu tagad: ap ${path.estimate}${path.estimate < FIDE_FLOOR ? ` — zem ${FIDE_FLOOR}, tādu FIDE nepublicē` : ""}.`
+          : ""}
+      </p>
+      {path.disregarded.length ? (
+        <p className="mt-1 text-sm text-muted">
+          Pirmajā reitinga turnīrā ({path.disregarded[0].tournament.name.replace(/[“”]/g, "").slice(0, 40)}…) pret reitingotiem bija 0 punktu
+          no {path.disregarded.length}: pēc FIDE noteikumiem tādu pirmo turnīru neņem vērā.
+        </p>
+      ) : null}
+      {rated ? <p className="mt-1 text-sm text-muted">Nākamie FIDE reitinga turnīri: {rated} (sarakstā “Nākamie turnīri”).</p> : null}
+      <p className="mt-3 text-xs text-muted">
+        FIDE ātrā šaha noteikumi (2024): vismaz 5 partijas pret reitingotiem 26 mēnešu laikā; aprēķinam pieskaita divus 1800 pretiniekus ar
+        neizšķirtu; publicē, ja reitings ir vismaz 1400. Aplēse ir orientējoša.
+      </p>
+    </section>
+  );
+}
+
+/* ---------- 3. Shared place, tiebreaks, “with a win” ---------- */
+
+export function PlaceShare({ tournament }: { tournament: Tournament }) {
+  const placing = tournament.placing;
+  if (!placing || placing.points == null) return null;
+  const shared = placing.tied > 1;
+  return (
+    <div className="mb-3 text-sm">
+      <p>
+        {shared
+          ? `Dalīta ${placing.from}.–${placing.to}. vieta: ${placing.tied} spēlētājiem ${pts(placing.points)}.`
+          : `${placing.from}. vieta ar ${pts(placing.points)}, neviens cits ar tikpat punktiem.`}
+        {placing.ratingChange != null ? ` FIDE reitings ${placing.ratingChange > 0 ? "+" : ""}${placing.ratingChange.toLocaleString("lv")}.` : ""}
+      </p>
+      {shared && placing.tiebreaks.length ? (
+        <p className="text-muted">
+          Precīzo vietu noteica papildrādītāji: {placing.tiebreaks.map((tb) => `${tb.label} ${tb.value}`).join(" · ")}.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function WinProjection({ tournament, light = false }: { tournament: Tournament; light?: boolean }) {
+  const placing = tournament.placing;
+  if (!placing?.field || placing.points == null) return null;
+  const done = new Set(tournament.games.filter((game) => game.score != null).map((game) => game.round)).size;
+  if (tournament.roundsScheduled != null && done >= tournament.roundsScheduled) return null;
+  const win = projectedPlace(placing.field, placing.points, 1);
+  const draw = projectedPlace(placing.field, placing.points, 0.5);
+  const range = (row: { from: number; to: number }) => (row.from === row.to ? `${row.from}.` : `${row.from}.–${row.to}.`);
+  return (
+    <p className={`text-sm ${light ? "mt-1 text-on-pine" : "mb-2 text-muted"}`}>
+      Pēc pašreizējās tabulas: ar uzvaru {range(win)} vieta, ar neizšķirtu {range(draw)} (citi arī spēlē, tāpēc tikai orientieris).
+    </p>
+  );
+}
+
+/* ---------- 4. Timetable ---------- */
+
+export function Timetable({ tournament, now, light = false }: { tournament: Tournament; now: number; light?: boolean }) {
+  const rows = tournament.schedule;
+  if (!rows.length) return null;
+  const doneRounds = new Set(tournament.games.filter((game) => game.score != null).map((game) => game.round));
+  const length = gameMinutes(tournament.timeControl);
+  const last = rows[rows.length - 1];
+  const lastStart = rigaInstant(last.date, last.time);
+  const end = lastStart != null && length ? new Date(lastStart + length * 60_000) : null;
+  const endText = end
+    ? new Intl.DateTimeFormat("lv-LV", { timeZone: "Europe/Riga", hour: "2-digit", minute: "2-digit" }).format(end)
+    : "";
+  const days = new Set(rows.map((row) => row.date));
+  const nextRow = rows.find((row) => !doneRounds.has(row.round) && (rigaInstant(row.date, row.time) ?? 0) > now - 45 * 60_000);
+  return (
+    <div className={light ? "mt-3" : "mb-3"}>
+      <p className={`flex items-center gap-1.5 text-sm font-medium ${light ? "text-white" : ""}`}>
+        <Clock className="size-4" aria-hidden />
+        Dienas grafiks{endText ? ` · beigas ap ${endText}` : ""}
+      </p>
+      <ol className="mt-1.5 flex flex-wrap gap-1.5">
+        {rows.map((row) => {
+          const done = doneRounds.has(row.round);
+          const current = nextRow?.round === row.round;
+          const cls = light
+            ? current
+              ? "bg-white text-pine"
+              : done
+                ? "bg-white/15 text-on-pine line-through decoration-1"
+                : "border border-white/40 text-white"
+            : current
+              ? "bg-pine text-white"
+              : done
+                ? "bg-bg-deep text-muted line-through decoration-1"
+                : "border border-line";
+          return (
+            <li key={row.round} className={`rounded-lg px-2 py-1 text-xs tabular-nums ${cls}`}>
+              <span className="font-medium">{row.round}.</span> {days.size > 1 ? `${formatDate(row.date).slice(0, 5)} ` : ""}
+              {row.time}
+            </li>
+          );
+        })}
+      </ol>
+      {length ? (
+        <p className={`mt-1 text-xs ${light ? "text-on-pine" : "text-muted"}`}>
+          Viena partija ilgst līdz ~{length} min (abi pulksteņi, ap 40 gājieniem).
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/* ---------- 5. Upcoming tournaments ---------- */
+
+function icsFor(row: Upcoming): string {
+  const day = (iso: string) => iso.replace(/-/g, "");
+  const next = new Date(`${row.endDate || row.startDate}T12:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  const escape = (text: string) => text.replace(/([,;\\])/g, "\\$1").replace(/\n/g, " ");
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//saha//LV",
+    "BEGIN:VEVENT",
+    `UID:${row.id}@saha`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`,
+    `DTSTART;VALUE=DATE:${day(row.startDate)}`,
+    `DTEND;VALUE=DATE:${next.toISOString().slice(0, 10).replace(/-/g, "")}`,
+    `SUMMARY:${escape(row.name)}`,
+    row.location ? `LOCATION:${escape(row.location)}` : "",
+    `URL:${row.url}`,
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ]
+    .filter(Boolean)
+    .join("\r\n");
+}
+
+function downloadIcs(row: Upcoming) {
+  const blob = new Blob([icsFor(row)], { type: "text/calendar" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `turnirs-${row.id}.ics`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+export function UpcomingList({ dossier }: { dossier: Dossier }) {
+  const entered = dossier.tournaments.filter((t) => t.endDate && (t.startDate || t.endDate) > dossier.today);
+  const rows = dossier.upcoming;
+  if (!rows.length && !entered.length) return null;
+  return (
+    <section className={box}>
+      <h3 className="text-xl">Nākamie turnīri</h3>
+      <p className="mt-1 text-sm text-muted">Valtera līmenim no chess-results Latvijas saraksta.</p>
+      <ul className="mt-3 grid grid-cols-1 gap-3">
+        {entered.map((tournament) => (
+          <li key={tournament.id} className="text-sm">
+            <span className="mr-2 rounded-full bg-pine px-2 py-0.5 text-xs font-medium text-white">Pieteikts</span>
+            <span className="font-medium">{tournament.name.replace(/[“”]/g, "")}</span>
+            <span className="block text-muted tabular-nums">{formatDate(tournament.startDate || tournament.endDate)}</span>
+          </li>
+        ))}
+        {rows.map((row) => (
+          <li key={row.id} className="text-sm">
+            <span className="mr-2 rounded-full bg-bg-deep px-2 py-0.5 text-xs font-medium text-muted">Nav pieteikts</span>
+            {row.fideRated ? <span className="mr-2 rounded-full bg-pine-soft px-2 py-0.5 text-xs font-medium text-pine">FIDE reitings</span> : null}
+            <span className="font-medium">{row.name.replace(/[“”]/g, "")}</span>
+            <span className="block text-muted">
+              <span className="tabular-nums">
+                {formatDate(row.startDate)}
+                {row.endDate && row.endDate !== row.startDate ? `–${formatDate(row.endDate)}` : ""}
+              </span>
+              {row.rounds ? ` · ${row.rounds} kārtas` : ""}
+              {row.location ? ` · ${row.location}` : ""}
+            </span>
+            <span className="mt-1 flex flex-wrap gap-x-4">
+              <a className="inline-flex h-9 items-center gap-1 font-medium text-pine" href={chessResultsHref(row.url)} target="_blank" rel="noreferrer">
+                chess-results <ExternalLink className="size-3.5" aria-hidden />
+              </a>
+              <button type="button" className="inline-flex h-9 items-center gap-1 font-medium text-pine" onClick={() => downloadIcs(row)}>
+                <CalendarPlus className="size-4" aria-hidden /> Kalendārā
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* ---------- 6. Series ---------- */
+
+export function SeriesCard({ dossier }: { dossier: Dossier }) {
+  const groups = seriesGroups(dossier.tournaments);
+  if (!groups.length) return null;
+  return (
+    <section className={box}>
+      <h3 className="text-xl">Turnīru sērijas</h3>
+      {groups.map((group) => {
+        const total = group.stages.reduce((sum, t) => sum + (t.points ?? 0), 0);
+        const rounds = group.stages.reduce((sum, t) => sum + (t.roundsScheduled ?? t.games.length), 0);
+        return (
+          <div key={group.key} className="mt-3">
+            <p className="font-medium">
+              {group.title} · {group.stages.length} posmi · {formatPoints(total)} no {rounds}
+            </p>
+            <div className="mt-1 overflow-x-auto">
+              <table className="w-full min-w-[18rem] text-sm tabular-nums">
+                <thead className="text-left text-muted">
+                  <tr>
+                    <th className="py-1 pr-3 font-normal">Posms</th>
+                    <th className="py-1 pr-3 font-normal">Datums</th>
+                    <th className="py-1 pr-3 font-normal">Klase</th>
+                    <th className="py-1 pr-3 font-normal">Punkti</th>
+                    <th className="py-1 font-normal">Vieta</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {group.stages.map((stage) => {
+                    return (
+                      <tr key={stage.id} className="border-t border-line">
+                        <td className="py-1 pr-3">{stageOf(stage.name) || "—"}</td>
+                        <td className="py-1 pr-3">{formatDate(stage.endDate)}</td>
+                        <td className="py-1 pr-3">{sportClass(stage)?.replace(" sporta klase", " sp. kl.") ?? "—"}</td>
+                        <td className="py-1 pr-3">
+                          {formatPoints(stage.points)}/{stage.roundsScheduled ?? stage.games.length}
+                        </td>
+                        <td className="py-1">
+                          {stage.placing && stage.placing.tied > 1 ? `${stage.placing.from}.–${stage.placing.to}.` : stage.rank ? `${stage.rank}.` : "—"}
+                          {stage.fieldSize ? <span className="text-muted"> / {stage.fieldSize}</span> : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+/* ---------- 7. Share card ---------- */
+
+function bestWin(tournament: Tournament): Game | null {
+  return (
+    tournament.games
+      .filter((game) => isPlayed(game) && game.result === "win")
+      .sort((a, b) => (b.opponentPoints ?? 0) - (a.opponentPoints ?? 0) || (b.opponentRating ?? 0) - (a.opponentRating ?? 0))[0] ?? null
+  );
+}
+
+async function shareImage(name: string, tournament: Tournament): Promise<"shared" | "saved" | "failed"> {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1350;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "failed";
+  await document.fonts?.ready;
+  const serif = getComputedStyle(document.documentElement).getPropertyValue("--font-display").trim() || "Georgia, serif";
+  const sans = getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
+  ctx.fillStyle = "#1e4a38";
+  ctx.fillRect(0, 0, 1080, 1350);
+  ctx.fillStyle = "#d3e8dd";
+  ctx.font = `500 40px ${sans}`;
+  ctx.fillText(name, 80, 140);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `600 64px ${serif}`;
+  const title = tournament.name.replace(/[“”]/g, "").replace(/\s*\(\d{2}\.\d{2}\.\d{4}\)\s*$/, "");
+  const words = title.split(/\s+/);
+  let line = "";
+  let y = 240;
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > 920 && line) {
+      ctx.fillText(line, 80, y);
+      line = word;
+      y += 78;
+      if (y > 480) break;
+    } else line = test;
+  }
+  if (y <= 480) ctx.fillText(line, 80, y);
+  ctx.fillStyle = "#d3e8dd";
+  ctx.font = `400 38px ${sans}`;
+  ctx.fillText(formatDate(tournament.endDate), 80, y + 70);
+  const rounds = tournament.roundsScheduled ?? tournament.games.length;
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `600 200px ${serif}`;
+  ctx.fillText(formatPoints(tournament.points), 80, 860);
+  ctx.font = `400 48px ${sans}`;
+  ctx.fillText(`punkti no ${rounds}`, 80, 930);
+  const placing = tournament.placing;
+  const place = placing && placing.tied > 1 ? `${placing.from}.–${placing.to}.` : tournament.rank ? `${tournament.rank}.` : "";
+  if (place) {
+    ctx.font = `600 120px ${serif}`;
+    ctx.fillText(place, 600, 860);
+    ctx.font = `400 48px ${sans}`;
+    ctx.fillText(`vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}`, 600, 930);
+  }
+  const win = bestWin(tournament);
+  const norm = normFor(tournament);
+  ctx.font = `400 40px ${sans}`;
+  ctx.fillStyle = "#d3e8dd";
+  let line2 = 1060;
+  if (win) {
+    ctx.fillText(`Labākā uzvara: ${personName(win.opponent)}${win.opponentPoints != null ? ` (${formatPoints(win.opponentPoints)} p.)` : ""}`, 80, line2);
+    line2 += 64;
+  }
+  if (norm && norm.played > 0 && norm.remaining === 0) {
+    ctx.fillText(norm.met ? `${norm.target} sporta klases norma izpildīta!` : `${norm.target} klases normai pietrūka ${formatPoints(norm.shortBy)} p.`, 80, line2);
+  }
+  ctx.font = `400 30px ${sans}`;
+  ctx.fillText("Dati: chess-results.com", 80, 1280);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) return "failed";
+  const file = new File([blob], `turnirs-${tournament.id}.png`, { type: "image/png" });
+  try {
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: title });
+      return "shared";
+    }
+  } catch (error) {
+    if ((error as Error).name === "AbortError") return "shared";
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = file.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  return "saved";
+}
+
+export function ShareButton({ name, tournament }: { name: string; tournament: Tournament }) {
+  const [state, setState] = useState("");
+  if (tournament.points == null) return null;
+  return (
+    <button
+      type="button"
+      className="mt-4 mr-5 inline-flex h-12 items-center gap-2 text-sm font-medium text-pine"
+      onClick={async () => {
+        setState("…");
+        const result = await shareImage(name, tournament);
+        setState(result === "saved" ? "Attēls saglabāts" : result === "failed" ? "Neizdevās" : "");
+      }}
+    >
+      <Share2 className="size-4" aria-hidden />
+      Dalīties ar rezultātu
+      {state ? <span className="font-normal text-muted">{state}</span> : null}
+    </button>
+  );
+}
+
+/* ---------- 8. The opponent's day ---------- */
+
+export function OppDay({ next, dossier }: { next: NextGame; dossier: Dossier }) {
+  const day = next.oppDay;
+  if (!day || isBye(next.opponent) || !day.games.length) return null;
+  const mark = (result: string) => (result === "win" ? "U" : result === "loss" ? "Z" : result === "draw" ? "½" : "·");
+  const mine = new Map<string, Game[]>();
+  for (const tournament of dossier.tournaments) {
+    for (const game of tournament.games) {
+      if (!isPlayed(game)) continue;
+      const key = foldName(game.opponent);
+      mine.set(key, [...(mine.get(key) ?? []), game]);
+    }
+  }
+  const common = day.games
+    .filter((game) => !isBye(game.opponent) && mine.has(foldName(game.opponent)))
+    .map((game) => {
+      const ours = mine.get(foldName(game.opponent))!;
+      const score = ours.reduce((sum, row) => sum + (row.score ?? 0), 0);
+      return `${personName(game.opponent)}: pretiniekam ${game.result === "win" ? "uzvara" : game.result === "loss" ? "zaudējums" : "neizšķirts"}, Valteram ${formatPoints(score)}/${ours.length}`;
+    });
+  return (
+    <div className="mt-2 text-sm text-on-pine">
+      <p>
+        Pretinieks šajā turnīrā:{" "}
+        <span className="font-medium tabular-nums text-white">{day.games.map((game) => mark(game.result)).join(" ")}</span>
+        {day.points != null ? ` (${formatPoints(day.points)} p.)` : ""}
+      </p>
+      {common.length ? <p className="mt-0.5">Kopīgi pretinieki: {common.slice(0, 3).join(" · ")}.</p> : null}
+    </div>
+  );
+}
+
+/* ---------- 9. Goal for the tournament ---------- */
+
+const GOAL_KEY = "valters-goal-";
+
+export function GoalLine({ tournament, light = false }: { tournament: Tournament; light?: boolean }) {
+  const [goal, setGoal] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    const raw = safeStorage.get(GOAL_KEY + tournament.id);
+    setGoal(raw != null && raw !== "" && Number.isFinite(Number(raw)) ? Number(raw) : null);
+  }, [tournament.id]);
+  const rounds = tournament.roundsScheduled;
+  if (!rounds) return null;
+  const points = tournament.points ?? 0;
+  const done = new Set(tournament.games.filter((game) => game.score != null).map((game) => game.round)).size;
+  const left = Math.max(0, rounds - done);
+  const choose = (value: number | null) => {
+    setGoal(value);
+    setEditing(false);
+    if (value == null) safeStorage.remove(GOAL_KEY + tournament.id);
+    else safeStorage.set(GOAL_KEY + tournament.id, String(value));
+  };
+  // Only goals still reachable: above the current points, at most everything left won.
+  const options = Array.from({ length: rounds * 2 }, (_, index) => (index + 1) / 2).filter((value) => value > points && value <= points + left);
+  const tone = light ? "text-on-pine" : "text-muted";
+  return (
+    <div className={`text-sm ${light ? "mt-2" : "mb-3"}`}>
+      {goal != null && !editing ? (
+        <p className={tone}>
+          <Target className="mr-1 inline size-4 align-[-3px]" aria-hidden />
+          Mērķis: {pts(goal)}.{" "}
+          {points >= goal
+            ? "Sasniegts!"
+            : goal - points > left
+              ? "Šoreiz vairs nevar sasniegt."
+              : `Vajag vēl ${formatPoints(goal - points)} no ${left} ${roundWord(left)}.`}{" "}
+          <button type="button" className="underline underline-offset-4" onClick={() => setEditing(true)}>
+            Mainīt
+          </button>
+        </p>
+      ) : editing || goal == null ? (
+        <div>
+          <p className={tone}>
+            <Target className="mr-1 inline size-4 align-[-3px]" aria-hidden />
+            {goal == null && !editing ? (
+              <button type="button" className="underline underline-offset-4" onClick={() => setEditing(true)}>
+                Uzlikt mērķi šim turnīram
+              </button>
+            ) : (
+              "Cik punktu mērķis? (saglabājas tikai šajā ierīcē)"
+            )}
+          </p>
+          {editing ? (
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {options.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => choose(value)}
+                  className={`h-9 min-w-9 rounded-lg px-2 text-sm tabular-nums ${light ? "border border-white/40 text-white" : "border border-line"} ${goal === value ? (light ? "bg-white text-pine" : "bg-pine text-white") : ""}`}
+                >
+                  {formatPoints(value)}
+                </button>
+              ))}
+              {goal != null ? (
+                <button type="button" onClick={() => choose(null)} className="h-9 px-2 text-sm underline underline-offset-4">
+                  Noņemt
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

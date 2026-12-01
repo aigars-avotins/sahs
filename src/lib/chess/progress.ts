@@ -1,0 +1,236 @@
+import { isPlayed } from "./parse";
+import { sportClass } from "./insights";
+import type { Game, Tournament } from "./types";
+
+/*
+ * Rules used here (checked 2026-12):
+ * - LŠF "Sporta klašu un titulu iegūšanas noteikumi" (26.02.2024, supplemented 20.08.2024):
+ *   IV class: 60% or 1st place in a tournament of unqualified players (2.1);
+ *   III class: 75% or 1st place in a tournament of IV class players (3.1);
+ *   II class: 75% or 1st place in a tournament of III class players (4.1);
+ *   Swiss at least 7 games (2.3, 3.4, 4.4); rapid counts (2.5, 3.6, 4.6);
+ *   a fractional norm rounds to the nearest half point, .25 and .75 up (1.5);
+ *   forfeit wins count in the table but not for the classification (1.7).
+ * - FIDE Rapid and Blitz Rating Regulations, effective 1 March 2024: a first rating needs at least
+ *   5 games against rated opponents, pooled over at most 26 months (6.1.4), and is published only
+ *   when it is at least 1400; Ra adds two hypothetical 1800 opponents, both drawn (7.2.3);
+ *   Ru = Ra + dp, at most 2200 (7.2.4); a zero score in the first event is disregarded (7.2.2).
+ */
+
+/** LŠF 1.5: to the nearest half point, with .25 and .75 rounded up. */
+export function roundNorm(value: number): number {
+  const whole = Math.floor(value + 1e-9);
+  const fraction = value - whole;
+  if (fraction < 0.25 - 1e-9) return whole;
+  if (fraction < 0.75 - 1e-9) return whole + 0.5;
+  return whole + 1;
+}
+
+type NormRule = { target: string; share: number };
+
+/** Which class a tournament's norm gives, by the class of players it is for. */
+const NORMS: Record<string, NormRule> = {
+  Iesācēji: { target: "IV", share: 0.6 },
+  "4. sporta klase": { target: "III", share: 0.75 },
+  "3. sporta klase": { target: "II", share: 0.75 },
+};
+
+export const MIN_NORM_GAMES = 7;
+
+export type NormResult = {
+  tournamentId: string;
+  /** The class this tournament's norm gives ("III"). */
+  target: string;
+  percent: number;
+  /** Points over the board and games played over the board (forfeits and byes left out). */
+  points: number;
+  played: number;
+  /** Rounds still to play (running tournament), 0 when finished. */
+  remaining: number;
+  /** Points needed with every remaining round played. */
+  needed: number;
+  firstPlace: boolean;
+  met: boolean;
+  /** Finished without the norm: by how much it was missed. */
+  shortBy: number | null;
+  /** Running: points still needed from the remaining rounds, and whether that is still possible. */
+  toGo: number | null;
+  possible: boolean;
+};
+
+export function normFor(tournament: Tournament): NormResult | null {
+  const label = sportClass(tournament);
+  const rule = label ? NORMS[label] : undefined;
+  if (!rule) return null;
+  const games = tournament.games.filter(isPlayed);
+  const points = games.reduce((sum, game) => sum + (game.score ?? 0), 0);
+  const done = new Set(tournament.games.filter((game) => game.score != null).map((game) => game.round)).size;
+  const remaining = Math.max(0, (tournament.roundsScheduled ?? done) - done);
+  if (!games.length && !remaining) return null;
+  const total = games.length + remaining;
+  const needed = roundNorm(rule.share * total);
+  const firstPlace = remaining === 0 && tournament.rank === 1;
+  const enough = total >= MIN_NORM_GAMES;
+  const met = remaining === 0 && enough && (points >= needed || firstPlace);
+  const toGo = remaining > 0 ? Math.max(0, needed - points) : null;
+  return {
+    tournamentId: tournament.id,
+    target: rule.target,
+    percent: Math.round(rule.share * 100),
+    points,
+    played: games.length,
+    remaining,
+    needed,
+    firstPlace,
+    met,
+    shortBy: remaining === 0 && !met ? Math.max(0, needed - points) : null,
+    toGo,
+    possible: enough && (toGo == null || toGo <= remaining),
+  };
+}
+
+const CLASS_ORDER = ["", "IV", "III", "II", "I"];
+
+/** Valters's class: the newest ranking list that shows one, else the best norm met here. */
+export function currentClass(tournaments: Tournament[]): { label: string; source: "list" | "norms" | "none" } {
+  const newest = [...tournaments]
+    .filter((tournament) => tournament.placing?.ownClass && CLASS_ORDER.includes(tournament.placing.ownClass))
+    .sort((a, b) => (a.endDate < b.endDate ? 1 : -1))[0];
+  if (newest?.placing) return { label: newest.placing.ownClass, source: "list" };
+  let best = "";
+  for (const tournament of tournaments) {
+    const norm = normFor(tournament);
+    if (norm?.met && CLASS_ORDER.indexOf(norm.target) > CLASS_ORDER.indexOf(best)) best = norm.target;
+  }
+  return best ? { label: best, source: "norms" } : { label: "", source: "none" };
+}
+
+/** The next class and the tournament kind where its norm is made. */
+export function nextClassStep(current: string): { target: string; tournamentFor: string; percent: number } | null {
+  if (current === "") return { target: "IV", tournamentFor: "iesācēju (nekvalificētu šahistu)", percent: 60 };
+  if (current === "IV") return { target: "III", tournamentFor: "IV sporta klases šahistu", percent: 75 };
+  if (current === "III") return { target: "II", tournamentFor: "III sporta klases šahistu", percent: 75 };
+  return null;
+}
+
+// FIDE 8.1.1: fractional score (0.50…1.00, in hundredths) → rating difference.
+const DP = [
+  0, 7, 14, 21, 29, 36, 43, 50, 57, 65, 72, 80, 87, 95, 102, 110, 117, 125, 133, 141, 149, 158, 166, 175, 184, 193, 202, 211,
+  220, 230, 240, 251, 262, 273, 284, 296, 309, 322, 336, 351, 366, 383, 401, 422, 444, 470, 501, 538, 589, 677, 800,
+];
+
+export function dpFor(fraction: number): number {
+  const hundredths = Math.round(Math.abs(fraction - 0.5) * 100);
+  const value = DP[Math.min(50, hundredths)];
+  return fraction >= 0.5 ? value : -value;
+}
+
+export type FideGame = { game: Game; tournament: Tournament; date: string };
+
+export type FidePath = {
+  /** Games that count: played, in FIDE-rated tournaments, against rated opponents, within 26 months. */
+  counted: FideGame[];
+  /** The first event's games, left out because the score there was zero (7.2.2). */
+  disregarded: FideGame[];
+  points: number;
+  needed: number;
+  /** Ru as FIDE would compute it now (null without counted games). */
+  estimate: number | null;
+  published: boolean;
+};
+
+export const FIDE_MIN_GAMES = 5;
+export const FIDE_FLOOR = 1400;
+
+function monthsBefore(day: string, months: number): string {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() - months);
+  return date.toISOString().slice(0, 10);
+}
+
+export function fidePath(tournaments: Tournament[], today: string): FidePath {
+  const all: FideGame[] = tournaments
+    .filter((tournament) => tournament.fideRated)
+    .flatMap((tournament) =>
+      tournament.games
+        .filter((game) => isPlayed(game) && (game.opponentRating ?? 0) > 0)
+        .map((game) => ({ game, tournament, date: tournament.endDate || tournament.startDate })),
+    )
+    .filter((row) => !row.date || row.date >= monthsBefore(today, 26))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.game.round - b.game.round));
+  const firstId = all[0]?.tournament.id;
+  const first = all.filter((row) => row.tournament.id === firstId);
+  const firstFinished = first[0] ? first[0].tournament.endDate < today : false;
+  const zeroFirst = first.length > 0 && firstFinished && first.every((row) => (row.game.score ?? 0) === 0);
+  const disregarded = zeroFirst ? first : [];
+  const counted = zeroFirst ? all.filter((row) => row.tournament.id !== firstId) : all;
+  const points = counted.reduce((sum, row) => sum + (row.game.score ?? 0), 0);
+  let estimate: number | null = null;
+  if (counted.length) {
+    const ra = (counted.reduce((sum, row) => sum + (row.game.opponentRating ?? 0), 0) + 2 * 1800) / (counted.length + 2);
+    const p = (points + 1) / (counted.length + 2);
+    estimate = Math.min(2200, Math.round(ra + dpFor(p)));
+  }
+  return {
+    counted,
+    disregarded,
+    points,
+    needed: Math.max(0, FIDE_MIN_GAMES - counted.length),
+    estimate,
+    published: counted.length >= FIDE_MIN_GAMES && estimate != null && estimate >= FIDE_FLOOR,
+  };
+}
+
+/** "Build Your Dreams" from "“Build Your Dreams”- 3.sp. kl. klasif. turnīrs - III posms (28.11.2026)". */
+export function seriesKey(name: string): string {
+  const plain = name
+    .replace(/[\p{Extended_Pictographic}\u{FE0F}“”"'«»]/gu, "")
+    .split(/\s[-–]\s?|[-–]\s|\s[-–]/)[0]
+    .replace(/\(.*$/, "")
+    .replace(/\b(19|20)\d{2}\b/g, "")
+    .trim()
+    .toLowerCase();
+  return plain.length >= 4 ? plain : "";
+}
+
+export function stageOf(name: string): string {
+  return name.match(/\b([IVX]+|\d+)\s*\.?\s*posms/i)?.[1] ?? "";
+}
+
+export type SeriesGroup = { key: string; title: string; stages: Tournament[] };
+
+/** Series Valters played two or more stages of, stages oldest first. */
+export function seriesGroups(tournaments: Tournament[]): SeriesGroup[] {
+  const groups = new Map<string, Tournament[]>();
+  for (const tournament of tournaments) {
+    const key = seriesKey(tournament.name);
+    if (!key || tournament.points == null) continue;
+    groups.set(key, [...(groups.get(key) ?? []), tournament]);
+  }
+  return [...groups.entries()]
+    .filter(([, rows]) => rows.length >= 2)
+    .map(([key, rows]) => {
+      const stages = [...rows].sort((a, b) => ((a.startDate || a.endDate) < (b.startDate || b.endDate) ? -1 : 1));
+      const title = stages[0].name.replace(/[“”"]/g, "").split(/\s?[-–]\s/)[0].replace(/[\p{Extended_Pictographic}\u{FE0F}]/gu, "").trim();
+      return { key, title, stages };
+    });
+}
+
+/** Where Valters would stand now with `extra` more points, from everyone's current points. */
+export function projectedPlace(field: number[], mine: number, extra: number): { from: number; to: number } {
+  const target = mine + extra;
+  let others = [...field];
+  const own = others.findIndex((points) => Math.abs(points - mine) < 0.01);
+  if (own >= 0) others = [...others.slice(0, own), ...others.slice(own + 1)];
+  const ahead = others.filter((points) => points > target + 0.01).length;
+  const level = others.filter((points) => Math.abs(points - target) < 0.01).length;
+  return { from: ahead + 1, to: ahead + level + 1 };
+}
+
+/** Rough length of one game from the time control ("10 min + 5 s"): both clocks, about 40 moves. */
+export function gameMinutes(timeControl: string): number | null {
+  const base = Number(timeControl.match(/(\d+)\s*(?:min|minūt)/i)?.[1] ?? NaN);
+  if (!Number.isFinite(base)) return null;
+  const increment = Number(timeControl.match(/\+\s*(\d+)\s*(?:s|sek)/i)?.[1] ?? 0);
+  return Math.round(2 * base + (2 * 40 * increment) / 60);
+}

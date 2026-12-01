@@ -155,3 +155,18 @@ test("a quick answer does not leave the wait timer running", async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(aborted, true, "the timer is cancelled once the refresh has answered");
 });
+
+test("upcoming candidates' pages are kept for a day even when not shown; superseded keys go", async () => {
+  const h = harness();
+  const job = async (source: SourceContext): Promise<Success> => {
+    await source.memo("meta:v2:999", HISTORY_TTL, async () => null);
+    await source.memo("meta:shown:1", HISTORY_TTL, async () => 1);
+    return h.job(source);
+  };
+  await h.create().load(job);
+  assert.ok("meta:v2:999" in h.state()!.entries, "a fresh unshown candidate stays cached");
+  assert.ok(!("meta:shown:1" in h.state()!.entries), "the old meta key is dropped");
+  h.advance(25 * 60 * 60_000);
+  await h.create().load(h.job);
+  assert.ok(!("meta:v2:999" in h.state()!.entries), "after a day it goes");
+});

@@ -7,6 +7,9 @@ import type {
   PieceColor,
   NextGame,
   Standings,
+  Placing,
+  ScheduleRow,
+  Upcoming,
   Tournament,
 } from "./types";
 import { PLAYER } from "./config";
@@ -400,6 +403,8 @@ export type TournamentMeta = {
   roundsScheduled: number | null;
   fieldSize: number | null;
   detailsHidden?: boolean;
+  /** FIDE-rated ("Rating calculation: Rating international" or a FIDE event ID). */
+  fideRated?: boolean;
 };
 
 export function parseTournamentMeta(html: string): TournamentMeta {
@@ -422,6 +427,7 @@ export function parseTournamentMeta(html: string): TournamentMeta {
     lastUpdate: flat.match(/Last update\s+([^,]+)/i)?.[1]?.trim() ?? "",
     eventDate: dateText ? isoDate(dateText[2] || dateText[1]) : "",
     detailsHidden,
+    fideRated: /Rating calculation\s+Rating international/i.test(flat) || /FIDE-Event-ID\s+\d+/i.test(flat),
     roundsScheduled: rounds ? Number(rounds) : null,
     fieldSize: null,
   };
@@ -752,6 +758,103 @@ export function parseStandings(html: string, playerName: string, snr?: string): 
   };
 }
 
+/** Readable names for chess-results tiebreak annotations ("Tie Break1: Buchholz …"). */
+function tiebreakLabel(raw: string): string {
+  const text = raw.toLowerCase();
+  if (text.includes("buchholz")) return /cut\s*1/.test(text) ? "Buhholcs bez vājākā" : /median/.test(text) ? "Buhholcs, mediānais" : "Buhholcs";
+  if (text.includes("sonneborn") || text.includes("berger")) return "Zonneborns-Bergers";
+  if (text.includes("progressive")) return "Progresīvais punktu skaits";
+  if (text.includes("direct encounter")) return "Savstarpējā partija";
+  if (text.includes("number of wins") || /\bwins?\b/.test(text)) return "Uzvaru skaits";
+  if (text.includes("black")) return "Partijas ar melnajiem";
+  if (text.includes("average rating")) return "Pretinieku vidējais reitings";
+  if (text.includes("fide tie-break") || text.includes("fide tie break")) return "FIDE papildrādītājs";
+  return raw.replace(/\(.*$/, "").trim();
+}
+
+/**
+ * Valters's place on the ranking list ("art=1"): the shared place among equal points, the
+ * tiebreak values that decided his exact place, and the FIDE rating change when it is rated.
+ */
+export function parsePlacing(html: string, playerName: string, snr: string | undefined, withField: boolean): Placing | null {
+  const titles = headerTitles(html, ["Name", "Pts."]).map((title) => title.replace(/\u00a0/g, " ").trim());
+  if (!titles.length) return null;
+  const at = {
+    rank: Math.max(0, titles.indexOf("Rk.")),
+    name: titles.indexOf("Name"),
+    points: titles.indexOf("Pts."),
+    change: titles.indexOf("rtg+/-"),
+  };
+  const tbColumns = titles.flatMap((title, index) => (/^TB\d+$/.test(title) ? [{ index, n: Number(title.slice(2)) }] : []));
+  const flat = cleanText(html);
+  const tbNames = new Map<number, string>();
+  for (const match of flat.matchAll(/Tie Break\s*(\d+)\s*:\s*(.+?)(?=\s+Tie Break\s*\d+\s*:|\s+Chess-Tournament-Results-Server|$)/gi)) {
+    tbNames.set(Number(match[1]), tiebreakLabel(match[2]));
+  }
+  const rows = rankingRows(html)
+    .map((row) => {
+      const cells = splitCells(row);
+      if (cells.length <= Math.max(at.name, at.points)) return null;
+      const rank = parsePoints(cellText(cells[at.rank] ?? ""));
+      const name = cellText(cells[at.name] ?? "");
+      if (!rank || !name || name === "Name") return null;
+      return { rank, name, cells, snr: snrIn(cells[at.name]) || snrIn(cells.join(" ")), points: parsePoints(cellText(cells[at.points] ?? "")) };
+    })
+    .filter((row): row is NonNullable<typeof row> => row != null);
+  const folded = (name: string) => foldName(name).replace(/[^a-z0-9]+/g, " ").trim();
+  const me = (snr ? rows.find((row) => row.snr === snr) : undefined) ?? rows.find((row) => folded(row.name) === folded(playerName));
+  if (!me) return null;
+  const same = rows.filter((row) => me.points != null && row.points != null && Math.abs(row.points - me.points) < 0.01);
+  const ranks = same.map((row) => row.rank);
+  const change = at.change >= 0 ? cellText(me.cells[at.change] ?? "").replace(",", ".") : "";
+  return {
+    from: ranks.length ? Math.min(...ranks) : me.rank,
+    to: ranks.length ? Math.max(...ranks) : me.rank,
+    tied: Math.max(1, same.length),
+    points: me.points,
+    tiebreaks: tbColumns
+      .map(({ index, n }) => ({ label: tbNames.get(n) ?? `Papildrādītājs ${n}`, value: cellText(me.cells[index] ?? "") }))
+      .filter((tb) => tb.value !== "")
+      // Two Buchholz variants are often both just "variabel with parameter": keep them apart.
+      .map((tb, index, all) => {
+        const same = all.slice(0, index).filter((other) => other.label.startsWith(tb.label)).length;
+        return same ? { ...tb, label: `${tb.label} (${same + 1}. variants)` } : tb;
+      }),
+    ratingChange: change && Number.isFinite(Number(change)) ? Number(change) : null,
+    ownClass: at.name > 0 ? cellText(me.cells[at.name - 1] ?? "") : "",
+    field: withField ? rows.map((row) => row.points ?? 0) : null,
+  };
+}
+
+/** The tournament's playing schedule ("art=14"): every round's date and start time. */
+export function parseSchedule(html: string): ScheduleRow[] {
+  const titles = headerTitles(html, ["Round", "Date", "Time"]);
+  if (!titles.length) return [];
+  const at = { round: titles.indexOf("Round"), date: titles.indexOf("Date"), time: titles.indexOf("Time") };
+  const section = html.slice(html.search(/<h2>\s*Playing schedule/i) >= 0 ? html.search(/<h2>\s*Playing schedule/i) : 0);
+  const rows: ScheduleRow[] = [];
+  for (const row of [...extractRows(section, "CRg"), ...extractRows(section, "CRng")]) {
+    const cells = splitCells(row).map(cellText);
+    const round = Number(cells[at.round]);
+    const date = isoDate(cells[at.date] ?? "");
+    const time = (cells[at.time] ?? "").match(/\d{1,2}:\d{2}/)?.[0] ?? "";
+    if (Number.isInteger(round) && round > 0 && date && !rows.some((known) => known.round === round)) rows.push({ round, date, time });
+  }
+  return rows.sort((a, b) => a.round - b.round);
+}
+
+/** Tournaments on a federation page ("fed.aspx?fed=LAT"): id, name and kind (Rp/St/Bz). */
+export function parseFederationList(html: string): Array<{ id: string; name: string; kind: string }> {
+  const found = new Map<string, { id: string; name: string; kind: string }>();
+  for (const row of rankingRows(html)) {
+    const id = row.match(/tnr(\d+)\.aspx/i)?.[1];
+    const name = cleanText(row.match(/<a[^>]*tnr\d+\.aspx[^>]*>([\s\S]*?)<\/a>/i)?.[1] ?? "");
+    if (!id || !name || found.has(id)) continue;
+    found.set(id, { id, name, kind: cleanText(row.match(/<small>([^<]*)<\/small>/i)?.[1] ?? "") });
+  }
+  return [...found.values()];
+}
+
 export function countParticipants(html: string): number | null {
   let count = 0;
   for (const row of rankingRows(html)) {
@@ -782,6 +885,9 @@ export function buildDossier(input: {
   metas: Array<TournamentMeta | null>;
   nextGames: Array<NextGame | null>;
   standings: Array<Standings | null>;
+  placings?: Array<Placing | null>;
+  schedules?: Array<ScheduleRow[]>;
+  upcoming?: Upcoming[];
   fetchedAt: string;
   nextCheckAt?: string;
   today: string;
@@ -836,6 +942,9 @@ export function buildDossier(input: {
       awaitingPairing: Boolean(live && !nextGame && scheduled != null && scoredRounds < scheduled),
       nextGame,
       standings: input.standings[index] ?? null,
+      placing: input.placings?.[index] ?? null,
+      schedule: input.schedules?.[index] ?? [],
+      fideRated: Boolean(meta?.fideRated),
       games,
     };
   });
@@ -915,6 +1024,7 @@ export function buildDossier(input: {
     opponents,
     totals: totalsFor(tournaments),
     // Hidden tournament descriptions are normal on chess-results and need no notice.
+    upcoming: input.upcoming ?? [],
     partialNote: missing > 0 ? "Daļu turnīru lapu neizdevās nolasīt. Spied «Atjaunot», lai mēģinātu vēlreiz." : null,
   };
 }

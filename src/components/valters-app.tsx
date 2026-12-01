@@ -13,6 +13,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { Knight } from "@/components/knight";
+import { ClassCard, FideCard, GoalLine, NormLine, OppDay, PlaceShare, SeriesCard, ShareButton, Timetable, UpcomingList, WinProjection } from "@/components/extras";
 import {
   ALERT_KEY,
   freshPairings,
@@ -598,6 +599,13 @@ function CurrentView({
           />
         ))
       )}
+      <UpcomingList dossier={dossier} />
+      {live.length === 0 ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <ClassCard dossier={dossier} />
+          <FideCard dossier={dossier} />
+        </div>
+      ) : null}
       {/* The alert switch lives on the live cards; repeat it here only when there are none. */}
       <Overview alerts={alerts} dossier={dossier} withAlerts={live.length === 0} />
     </div>
@@ -779,10 +787,15 @@ function NextGameBanner({
                 </p>
               ) : null}
               {next.glance ? <Glance glance={next.glance} /> : null}
+              <OppDay next={next} dossier={dossier} />
             </>
           )}
           {placeLine(tournament) ? <p className="mt-1 text-sm text-on-pine">Valters: {placeLine(tournament)}</p> : null}
           <Neighbors tournament={tournament} light />
+          <WinProjection tournament={tournament} light />
+          <NormLine tournament={tournament} light />
+          <GoalLine tournament={tournament} light />
+          <Timetable tournament={tournament} now={now} light />
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
             <AlertButton alerts={alerts} onPine />
             <a href={chessResultsHref(next.url)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-2 text-sm font-medium text-white">
@@ -797,6 +810,7 @@ function NextGameBanner({
 }
 
 function LiveStatus({ tournament, alerts }: { tournament: Tournament; alerts: AlertState }) {
+  const now = useNow();
   const played = new Set(tournament.games.filter((game) => game.score != null).map((game) => game.round)).size;
   const last = [...tournament.games].sort((a, b) => b.round - a.round)[0];
   const waiting = tournament.awaitingPairing;
@@ -822,6 +836,12 @@ function LiveStatus({ tournament, alerts }: { tournament: Tournament; alerts: Al
         </p>
       ) : null}
       <Neighbors tournament={tournament} />
+      <div className="mt-2">
+        <WinProjection tournament={tournament} />
+        <NormLine tournament={tournament} />
+        {finished ? null : <GoalLine tournament={tournament} />}
+        <Timetable tournament={tournament} now={now} />
+      </div>
       {finished && !alerts.enabled ? null : (
         <div className="mt-3">
           <AlertButton alerts={alerts} />
@@ -963,6 +983,11 @@ function StatsView({ dossier }: { dossier: Dossier }) {
             <OpponentsCard opponents={scoped.opponents} />
           </div>
           <ClassSteps tournaments={scoped.tournaments} />
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <ClassCard dossier={dossier} />
+            <FideCard dossier={dossier} />
+          </div>
+          <SeriesCard dossier={scoped} />
           {unplayedNote.length ? (
             <p className="text-sm text-muted">Statistikā neieskaitīts: {unplayedNote.join(", ")}. Turnīra punktos tās ir ieskaitītas.</p>
           ) : null}
@@ -1366,6 +1391,11 @@ function Board({ dossier, part }: { dossier: Dossier; part: "tournaments" | "opp
         ) : null}
       </div>
 
+      {part === "tournaments" && !needle ? (
+        <div className="mb-4">
+          <UpcomingList dossier={dossier} />
+        </div>
+      ) : null}
       {part === "tournaments" ? (
         <section>
           <SectionTitle title="Turnīri" hint={`${tournaments.length} no ${dossier.tournaments.length}`} />
@@ -1526,6 +1556,8 @@ function TournamentCard({
         <div className="border-t border-line px-4 py-3 sm:px-5">
           <MetaLine tournament={tournament} />
           <Neighbors tournament={tournament} />
+          <PlaceShare tournament={tournament} />
+          <NormLine tournament={tournament} />
           {tournament.partial ? (
             <p className="text-sm text-brass">Partiju sarakstu šoreiz neizdevās nolasīt.</p>
           ) : (
@@ -1544,6 +1576,7 @@ function TournamentCard({
             Atvērt chess-results
             <ExternalLink className="size-4" aria-hidden />
           </a>
+          {tournament.games.some((game) => game.score != null) ? <ShareButton name={DISPLAY_NAME} tournament={tournament} /> : null}
         </div>
       </details>
     </article>

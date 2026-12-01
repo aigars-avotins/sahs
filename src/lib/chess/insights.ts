@@ -39,12 +39,23 @@ export function tournamentYears(tournaments: Tournament[]): string[] {
   return [...found].sort((a, b) => (a < b ? 1 : -1));
 }
 
-export function sportClass(tournament: Tournament): string | null {
-  if (SPORT_CLASS[tournament.id]) return SPORT_CLASS[tournament.id];
-  const name = tournament.name.toLowerCase();
+export function sportClass(tournament: Pick<Tournament, "id" | "name">): string | null {
+  return SPORT_CLASS[tournament.id] ?? classOfName(tournament.name);
+}
+
+const ROMAN: Record<string, number> = { i: 1, ii: 2, iii: 3, iv: 4 };
+
+/**
+ * The sports class a tournament is for, from its name: "3.sp. kl.", "2.sporta klases",
+ * "(III sporta klase)", "IV sporta klasēm", "iesācēji".
+ */
+export function classOfName(raw: string): string | null {
+  const name = raw.toLowerCase();
   if (name.includes("iesācēj")) return "Iesācēji";
-  if (/3\s*\.?\s*sp\.?\s*kl/.test(name)) return "3. sporta klase";
-  if (/4\s*\.?\s*sp\.?\s*kl/.test(name)) return "4. sporta klase";
+  const digit = name.match(/(?:^|[^\d])([1-4])\s*\.?\s*sp(?:orta)?\.?\s*kl/)?.[1];
+  if (digit) return `${digit}. sporta klase`;
+  const roman = name.match(/(?:^|[^a-z])(iv|iii|ii|i)\.?\s+sp(?:orta)?\.?\s*kl/)?.[1];
+  if (roman) return `${ROMAN[roman]}. sporta klase`;
   return null;
 }
 

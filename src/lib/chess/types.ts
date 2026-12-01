@@ -43,6 +43,44 @@ export type NextGame = {
   glance?: OpponentGlance | null;
   /** Set when this round is a bye: the points already credited for it. */
   byePoints?: number | null;
+  /** The opponent's games in this tournament so far (from their player card). */
+  oppDay?: OpponentDay | null;
+};
+
+export type OpponentDay = {
+  points: number | null;
+  games: Array<{ round: number; opponent: string; result: GameResult; color: PieceColor }>;
+};
+
+/** Valters's place with everyone on the same points, from the tournament's ranking list. */
+export type Placing = {
+  /** Shared place: from–to among players with equal points (from === to when alone). */
+  from: number;
+  to: number;
+  tied: number;
+  points: number | null;
+  tiebreaks: Array<{ label: string; value: string }>;
+  /** FIDE rating change shown by chess-results ("rtg+/-"), when the tournament is rated. */
+  ratingChange: number | null;
+  /** Valters's sports class as the ranking list shows it ("III", "IV", or ""). */
+  ownClass: string;
+  /** Points of every player (running tournament only), for "with a win you would be …". */
+  field: number[] | null;
+};
+
+export type ScheduleRow = { round: number; date: string; time: string };
+
+/** A tournament for Valters's level that he is not entered in (yet). */
+export type Upcoming = {
+  id: string;
+  name: string;
+  url: string;
+  startDate: string;
+  endDate: string;
+  location: string;
+  timeControl: string;
+  rounds: number | null;
+  fideRated: boolean;
 };
 
 export type OpponentGlance = {
@@ -95,6 +133,9 @@ export type Tournament = {
   awaitingPairing: boolean;
   nextGame: NextGame | null;
   standings: Standings | null;
+  placing: Placing | null;
+  schedule: ScheduleRow[];
+  fideRated: boolean;
   games: Game[];
 };
 
@@ -143,6 +184,7 @@ export type Dossier = {
     bestRank: number | null;
   };
   partialNote: string | null;
+  upcoming: Upcoming[];
 };
 
 export type LoadResult =

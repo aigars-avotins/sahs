@@ -11,7 +11,11 @@ Visi apmeklētāji izmanto vienu servera kešatmiņu. Poga **Atjaunot**, automā
 | Aktīva turnīra spēlētāja kartīte un nākamās kārtas izloze | 30 sekundes (atvērta lapa pati jautā ik pēc 20 s, Cloudflare kešs 10 s; jauna izloze parādās parasti ~30–60 s laikā; pretinieka kopsavilkums seko nākamajā atjaunošanā, lai neaizkavētu pašu izlozi) |
 | Aktīvs turnīrs naktī (Rīgā 23:00–07:00) vai dienā bez kārtas (divu dienu turnīra starplaiks) | 10 minūtes |
 | Izlozes lapa, kad Valtera galdiņš jau zināms (rezultātu rāda kartīte) | 3 minūtes |
-| Aktīvā turnīra vietu kaimiņi | 15 minūtes |
+| Aktīvā turnīra vietu kaimiņi, dalītā vieta un visu punkti | 15 minūtes |
+| Noslēgta turnīra gala tabula (dalītā vieta, papildrādītāji) | 30 dienas (pirmās 3 dienas pēc beigām — 1 stunda) |
+| Spēles grafiks (šodien vai rīt notiekošam turnīram) | 1 stunda |
+| Latvijas turnīru saraksts un līdz 6 nākamo turnīru lapas Valtera līmenim | 12 stundas (nenolasāmas lapas arī tiek atcerētas, lai tās neprasītu katrā atjaunošanā) |
+| Nākamā pretinieka kartīte (viņa šīs dienas partijas, FIDE ID) | reizi kārtā |
 | Turnīra apraksts un datumi | 24 stundas |
 | Spēlētāja turnīru meklēšana (un visa atjaunošana, ja neviens turnīrs nenotiek) | 6 stundas |
 | Nākotnes un vēsturisko turnīru kartītes | 7 dienas (aktīvajam turnīram pārslēdzas uz 30 sekundēm) |
