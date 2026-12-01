@@ -23,6 +23,22 @@
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 @font-face {
+  font-family: "Fraunces Variable";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-ext-wght-italic.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "Fraunces Variable";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-wght-italic.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
   font-family: "Outfit Variable";
   font-style: normal;
   font-display: swap;
@@ -43,12 +59,13 @@
 @theme {
   --font-sans: "Outfit Variable", "Avenir Next", "Segoe UI", sans-serif;
   --font-display: "Fraunces Variable", "Iowan Old Style", "Palatino Linotype", serif;
-  --color-bg: #ffffff;
-  --color-bg-deep: #f3f6f4;
-  --color-surface: #ffffff;
+  /* Paper, not white: a warm stone ground with near-white cards on it. */
+  --color-bg: #f2eee6;
+  --color-bg-deep: #ebe5d9;
+  --color-surface: #fbf9f5;
   --color-ink: #14241c;
   --color-muted: #5c6b63;
-  --color-line: #d5e0da;
+  --color-line: #ddd5c6;
   --color-pine: #1e4a38;
   --color-pine-soft: #e7f2ec;
   --color-brass: #1e4a38;
@@ -85,6 +102,7 @@
   h3 {
     font-family: var(--font-display);
     font-weight: 650;
+    letter-spacing: -0.02em;
     text-wrap: balance;
   }
 }
@@ -148,5 +166,210 @@ html[data-theme="dark"] .bg-chart-soft {
 }
 
 html[data-theme="dark"] .page-veil {
-  background: rgb(8 14 11 / 0.72);
+  background: rgb(8 14 11 / 0.86);
+}
+
+
+/* ---------- Creative layer (2026-12): after the Scrolltide ai-studio house style ---------- */
+
+.page-veil {
+  background: rgb(242 238 230 / 0.82);
+}
+
+/* The one word doing the work, in an italic serif and the page's one accent. */
+.serif-word {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 480;
+  color: var(--color-pine);
+  letter-spacing: -0.01em;
+}
+html[data-theme="dark"] .serif-word {
+  color: #8fceb0;
+}
+
+.display-xl {
+  font-size: clamp(2.5rem, 10vw, 5.25rem);
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+}
+.display-lg {
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+/* Small instrument readouts: mono, tracked out, tabular. */
+.readout {
+  font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+}
+.readout.text-pine {
+  color: var(--color-pine);
+}
+html[data-theme="dark"] .readout.text-pine {
+  color: #8fceb0;
+}
+
+.tile {
+  border-radius: 20px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  padding: 0.75rem 0.85rem;
+  min-width: 0;
+}
+.tile-value {
+  margin-top: 0.35rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 5.2vw, 2.25rem);
+  line-height: 1;
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.tile-note {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--color-muted);
+}
+
+.pill {
+  display: inline-flex;
+  height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  padding: 0 1.15rem;
+  font-weight: 500;
+  font-size: 0.95rem;
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 200ms;
+}
+.pill:active {
+  transform: scale(0.96);
+}
+@media (hover: hover) {
+  .pill:hover {
+    transform: translateY(-1px);
+  }
+}
+
+/* Entrances: hidden only once the head script has set data-js, so the page reads without JS. */
+[data-js] [data-reveal] {
+  opacity: 0;
+  transform: translate3d(0, 24px, 0);
+  transition:
+    opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--i, 0) * 70ms);
+  /* Fallback: if the observer never runs, show everything after 2.5 s. */
+  animation: reveal-fallback 0s 2.5s forwards;
+}
+[data-js] [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+  animation: none;
+}
+@keyframes reveal-fallback {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The drawn route */
+.journey-node {
+  cursor: pointer;
+  outline: none;
+}
+.journey-dot {
+  fill: var(--color-surface);
+  stroke: var(--color-line);
+  stroke-width: 2.5;
+  transition: fill 300ms cubic-bezier(0.22, 1, 0.36, 1), stroke 300ms, r 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.journey-node[data-on="true"] .journey-dot {
+  fill: var(--color-pine);
+  stroke: var(--color-pine);
+}
+.journey-node:focus-visible .journey-dot,
+.journey-node:focus-visible .journey-goal {
+  stroke: var(--color-ink);
+  stroke-width: 3.5;
+}
+.journey-goal {
+  fill: var(--color-surface);
+  stroke: var(--color-pine);
+  stroke-width: 2.5;
+}
+.journey-gate {
+  fill: var(--color-pine);
+}
+.journey-gate-goal {
+  fill: var(--color-surface);
+  stroke: var(--color-pine);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
+.journey-gate-text {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  fill: #fff;
+}
+.journey-gate-goal + .journey-gate-text {
+  fill: var(--color-pine);
+}
+.journey-label {
+  font-family: var(--font-display);
+  font-size: 17px;
+  fill: var(--color-muted);
+  transition: fill 300ms;
+}
+.journey-node[data-on="true"] .journey-label {
+  fill: var(--color-ink);
+}
+.journey-rider-halo {
+  fill: var(--color-pine);
+  opacity: 0.18;
+}
+html[data-theme="dark"] .journey-gate,
+html[data-theme="dark"] .journey-node[data-on="true"] .journey-dot {
+  fill: #8fceb0;
+  stroke: #8fceb0;
+}
+html[data-theme="dark"] .journey-gate-text {
+  fill: #0f1a15;
+}
+.journey-bars span {
+  height: 4px;
+  flex: 1;
+  border-radius: 999px;
+  background: var(--color-line);
+  transition: background-color 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.journey-bars span[data-on="true"] {
+  background: var(--color-pine);
+}
+html[data-theme="dark"] .journey-bars span[data-on="true"] {
+  background: #8fceb0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-js] [data-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+    animation: none;
+  }
+  .pill,
+  .journey-dot,
+  .journey-label,
+  .journey-bars span {
+    transition: none;
+  }
 }

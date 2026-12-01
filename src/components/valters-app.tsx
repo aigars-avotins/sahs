@@ -13,6 +13,8 @@ import {
   Trophy,
 } from "lucide-react";
 import { Knight } from "@/components/knight";
+import { Hero, Journey, RoundClock } from "@/components/journey";
+import { flashTo, useReveals } from "@/lib/motion";
 import { ClassCard, FideCard, GoalLine, NormLine, OppDay, PlaceShare, SeriesCard, ShareButton, Timetable, UpcomingList, WinProjection } from "@/components/extras";
 import {
   ALERT_KEY,
@@ -280,6 +282,8 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
   }
 
   const alerts = usePairingAlerts(result.ok ? result.dossier : null, refreshQuiet);
+  const mainRef = useRef<HTMLElement>(null);
+  useReveals(mainRef);
   const [tab, setTab] = useState<PageTab>("now");
   // Assume the next-game card is on screen at load; its observer corrects this right away.
   const [bannerInView, setBannerInView] = useState(true);
@@ -315,7 +319,7 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
         dockFloating={tab === "now"}
         dockHidden={bannerInView}
       />
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <main ref={mainRef} className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {result.warning ? (
           <p className="mb-4 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-brass">
             {result.warning}
@@ -425,7 +429,7 @@ function TopBar({
   const stamped = formatStamp(dossier.fetchedAt);
   const dockAway = dockFloating && dockHidden;
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-white/95">
+    <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur-md">
       <div className={"mx-auto max-w-6xl px-4 sm:px-6 " + (compact ? "py-2" : "pt-2 pb-3")}>
         <div
           className={
@@ -581,8 +585,14 @@ function CurrentView({
   const live = liveTournaments(dossier);
   const shown = live.length > 0 ? live : quietTournaments(dossier);
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <h2 className="sr-only">Aktuālais</h2>
+      {live.length === 0 ? (
+        <>
+          <Hero dossier={dossier} />
+          <Journey dossier={dossier} />
+        </>
+      ) : null}
       <NextGames dossier={dossier} alerts={alerts} onBannerVisible={onBannerVisible} />
       {shown.length === 0 ? (
         <Empty>Turnīru vēl nav.</Empty>
@@ -730,7 +740,7 @@ function NextGameBanner({
   const last = latestMeeting(played);
   const otherDay = next.startsOn && next.startsOn !== dossier.today ? formatDate(next.startsOn).slice(0, 6) : "";
   return (
-    <section ref={ref} className="overflow-hidden rounded-2xl bg-pine text-white">
+    <section ref={ref} className="overflow-hidden rounded-[28px] bg-pine text-white">
       <div className="grid sm:grid-cols-[8.5rem_1fr]">
         <div className="hidden place-items-center bg-white px-4 py-5 sm:grid">
           <MiniBoard color={next.color} />
@@ -767,6 +777,7 @@ function NextGameBanner({
               </Fact>
             ) : null}
           </dl>
+          {bye ? null : <RoundClock day={next.startsOn} time={next.startsAt} />}
           <p className="mt-5 text-xl">
             {bye
               ? byeLine(next.byePoints)
@@ -817,7 +828,7 @@ function LiveStatus({ tournament, alerts }: { tournament: Tournament; alerts: Al
   // Without a published round count we cannot claim the tournament is over.
   const finished = tournament.roundsScheduled != null && played >= tournament.roundsScheduled;
   return (
-    <section className="rounded-2xl border border-line bg-surface px-5 py-4">
+    <section className="rounded-[28px] border border-line bg-surface px-5 py-4">
       <p className="text-sm font-medium tracking-wide text-pine uppercase">
         {waiting ? "Gaidām izlozi" : "Notiek turnīrs"}
       </p>
@@ -999,7 +1010,7 @@ function StatsView({ dossier }: { dossier: Dossier }) {
 
 function StatCard({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-line bg-white px-5 py-4">
+    <div className="rounded-[28px] border border-line bg-white px-5 py-4">
       <p className="text-sm text-muted">{label}</p>
       {children}
     </div>
@@ -1031,7 +1042,7 @@ function ResultStrip({ rows }: { rows: Array<{ tournament: Tournament; games: Ga
   const all = rows.flatMap((row) => row.games);
   const game = all.find((item) => `${item.tournamentId}-${item.round}` === picked) ?? null;
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4">
+    <section className="rounded-[28px] border border-line bg-surface p-4">
       <h3 className="text-xl">Visas partijas</h3>
       <p className="mt-1 text-sm text-muted">Vecākā kreisajā pusē. Pieskaries partijai, lai redzētu, pret ko.</p>
       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-2">
@@ -1082,7 +1093,7 @@ function TournamentRows({ tournaments }: { tournaments: Tournament[] }) {
   const rows = tournaments.filter((tournament) => tournament.points != null);
   if (rows.length === 0) return null;
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4">
+    <section className="rounded-[28px] border border-line bg-surface p-4">
       <h3 className="text-xl">Turnīri</h3>
       <p className="mt-1 text-sm text-muted">Josla rāda vietu starp visiem dalībniekiem: jo garāka, jo augstāk.</p>
       <ol className="mt-3 grid grid-cols-1 gap-3">
@@ -1153,7 +1164,7 @@ function TallyRow({ label, tally }: { label: string; tally: Tally }) {
 function TallyCard({ title, hint, rows }: { title: string; hint: string; rows: Array<{ label: string; tally: Tally }> }) {
   if (rows.every((row) => row.tally.games === 0)) return null;
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4">
+    <section className="rounded-[28px] border border-line bg-surface p-4">
       <h3 className="text-xl">{title}</h3>
       <p className="mt-1 text-sm text-muted">{hint}</p>
       <ul className="mt-3 grid gap-3">
@@ -1232,7 +1243,7 @@ function ClassSteps({ tournaments }: { tournaments: Tournament[] }) {
   const steps = classProgress(tournaments);
   if (steps.length === 0) return null;
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4">
+    <section className="rounded-[28px] border border-line bg-surface p-4">
       <h3 className="text-xl">Sporta klases</h3>
       <ol className="mt-3 grid gap-3 border-l-2 border-line pl-4">
         {steps.map((step, index) => (
@@ -1453,7 +1464,7 @@ function SectionTitle({ title, hint }: { title: string; hint: string }) {
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-muted">{children}</p>;
+  return <p className="rounded-[28px] border border-dashed border-line px-4 py-8 text-center text-muted">{children}</p>;
 }
 
 function MetaLine({ tournament }: { tournament: Tournament }) {
@@ -1486,11 +1497,11 @@ function TournamentCard({
     setOpened(startOpen);
   }, [startOpen]);
   return (
-    <article className="min-w-0 rounded-2xl border border-line bg-surface">
+    <article data-reveal className="min-w-0 rounded-[28px] border border-line bg-surface">
       <details className="group" open={opened} onToggle={(event) => setOpened(event.currentTarget.open)}>
         <summary
           aria-expanded={opened}
-          className="flex cursor-pointer list-none flex-col gap-3 rounded-2xl px-4 py-4 hover:bg-bg-deep sm:flex-row sm:items-center sm:px-5"
+          className="flex cursor-pointer list-none flex-col gap-3 rounded-[28px] px-4 py-4 hover:bg-bg-deep sm:flex-row sm:items-center sm:px-5"
         >
           <div className="min-w-0 flex-1">
             <div className="flex items-start gap-2">
@@ -1609,6 +1620,7 @@ function GameTable({ games, nextRound }: { games: Game[]; nextRound?: number }) 
         return (
           <li
             key={`${game.tournamentId}-${game.round}-${game.opponent}`}
+            id={`g-${game.tournamentId}-${game.round}`}
             className={
               "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl py-2.5 pr-3 pl-0 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:px-3 " +
               (upcoming ? "bg-pine-soft" : "bg-bg")
@@ -1652,7 +1664,7 @@ function OpponentRow({
       aria-pressed={pressed}
       onClick={onSelect}
       className={
-        "flex min-h-11 w-full items-center gap-3 rounded-2xl border border-line px-3 py-2 text-left motion-reduce:transition-none " +
+        "flex min-h-11 w-full items-center gap-3 rounded-[28px] border border-line px-3 py-2 text-left motion-reduce:transition-none " +
         (pressed ? "bg-pine-soft" : "bg-surface")
       }
     >
@@ -1686,7 +1698,7 @@ function Meetings({ opponent }: { opponent: Opponent }) {
     return b.round - a.round;
   });
   return (
-    <div className="mt-3 rounded-2xl border border-line bg-surface p-4">
+    <div className="mt-3 rounded-[28px] border border-line bg-surface p-4">
       <div className="mb-3 flex items-center gap-2">
         <Trophy className="size-4 text-pine" aria-hidden />
         <h3 className="text-xl">{opponent.name}</h3>
@@ -1968,15 +1980,19 @@ function RoundLine({ games, scheduled, nextRound }: { games: Game[]; scheduled: 
                 : "border border-dashed border-line text-muted";
           const title = game ? `${round}. kārta: ${game.opponent}` : `${round}. kārta`;
           return (
-            <li
-              key={round}
-              className={`grid h-12 w-9 shrink-0 grid-rows-2 place-items-center rounded-lg text-center tabular-nums ${tone}`}
-              title={title}
-            >
+            <li key={round} className="shrink-0">
+              <button
+                type="button"
+                disabled={!game}
+                onClick={() => game && flashTo(`g-${game.tournamentId}-${round}`)}
+                className={`grid h-12 w-9 grid-rows-2 place-items-center rounded-lg text-center tabular-nums transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] enabled:active:scale-90 ${tone}`}
+                title={title}
+              >
               {/* aria-label on a plain list item is not read out reliably; spell it out instead. */}
               <span className="sr-only">{`${title}${mark ? `, ${mark}` : round === nextRound ? ", nākamā" : ", vēl nav spēlēta"}`}</span>
               <span aria-hidden className="text-xs leading-none opacity-70">{round}</span>
               <span aria-hidden className="text-sm leading-none font-medium">{mark || (round === nextRound ? "•" : "")}</span>
+              </button>
             </li>
           );
         })}

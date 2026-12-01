@@ -19,7 +19,7 @@ import {
 import { sportClass } from "@/lib/chess/insights";
 import type { Dossier, Game, NextGame, Tournament, Upcoming } from "@/lib/chess/types";
 
-const box = "min-w-0 rounded-2xl border border-line bg-surface p-4";
+const box = "min-w-0 rounded-[28px] border border-line bg-surface p-4";
 
 function pts(value: number | null | undefined): string {
   if (value == null) return "—";
@@ -69,7 +69,7 @@ export function ClassCard({ dossier }: { dossier: Dossier }) {
     .filter((row): row is { tournament: Tournament; norm: NormResult } => row.norm != null && row.norm.played > 0)
     .slice(0, 6);
   return (
-    <section className={box}>
+    <section data-reveal className={box}>
       <h3 className="text-xl">Ceļš uz nākamo sporta klasi</h3>
       <p className="mt-1 text-sm">
         {current.label ? (
@@ -126,7 +126,7 @@ export function FideCard({ dossier }: { dossier: Dossier }) {
   if (!path.counted.length && !path.disregarded.length && !rated) return null;
   const counted = path.counted.length;
   return (
-    <section className={box}>
+    <section data-reveal className={box}>
       <h3 className="text-xl">Ceļš uz pirmo FIDE reitingu (ātrais šahs)</h3>
       <div className="mt-2 flex items-center gap-1.5" aria-label={`${Math.min(counted, FIDE_MIN_GAMES)} no ${FIDE_MIN_GAMES} partijām`}>
         {Array.from({ length: FIDE_MIN_GAMES }, (_, index) => (
@@ -287,7 +287,7 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
   const rows = dossier.upcoming;
   if (!rows.length && !entered.length) return null;
   return (
-    <section className={box}>
+    <section id="nakamie" data-reveal className={`${box} scroll-mt-28`}>
       <h3 className="text-xl">Nākamie turnīri</h3>
       <p className="mt-1 text-sm text-muted">Valtera līmenim no chess-results Latvijas saraksta.</p>
       <ul className="mt-3 grid grid-cols-1 gap-3">
@@ -332,7 +332,7 @@ export function SeriesCard({ dossier }: { dossier: Dossier }) {
   const groups = seriesGroups(dossier.tournaments);
   if (!groups.length) return null;
   return (
-    <section className={box}>
+    <section data-reveal className={box}>
       <h3 className="text-xl">Turnīru sērijas</h3>
       {groups.map((group) => {
         const total = group.stages.reduce((sum, t) => sum + (t.points ?? 0), 0);
