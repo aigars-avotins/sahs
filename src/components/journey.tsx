@@ -20,11 +20,12 @@ function inDays(days: number): string {
 export function Hero({ dossier }: { dossier: Dossier }) {
   const level = currentClass(dossier.tournaments);
   const step = nextClassStep(level.label);
-  const entered = dossier.tournaments
+  // Only a tournament Valters is actually entered in (it is in his own chess-results search);
+  // the federation's list of open tournaments is not his schedule.
+  const next = dossier.tournaments
     .filter((t) => t.endDate && (t.startDate || t.endDate) > dossier.today)
-    .map((t) => ({ name: t.name, date: t.startDate || t.endDate, entered: true }));
-  const open = dossier.upcoming.map((row) => ({ name: row.name, date: row.startDate, entered: false }));
-  const next = [...entered, ...open].sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+    .map((t) => ({ name: t.name, date: t.startDate || t.endDate }))
+    .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
   const fide = fidePath(dossier.tournaments, dossier.today);
   const year = dossier.today.slice(0, 4);
   const thisYear = dossier.tournaments.filter((t) => t.endDate.startsWith(year) && t.games.some((g) => g.score != null));
@@ -56,7 +57,7 @@ export function Hero({ dossier }: { dossier: Dossier }) {
         <div className="tile">
           <dt className="readout">Nākamais</dt>
           <dd className="tile-value">{next ? inDays(daysUntil(dossier.today, next.date)) : "—"}</dd>
-          <dd className="tile-note">{next ? `${formatDate(next.date).slice(0, 5)}${next.entered ? " · pieteikts" : ""}` : "nav sarakstā"}</dd>
+          <dd className="tile-note">{next ? `${formatDate(next.date).slice(0, 5)} · pieteikts` : "nav pieteikts"}</dd>
         </div>
         <div className="tile">
           <dt className="readout">FIDE</dt>
