@@ -339,7 +339,8 @@ async function upcomingFor(
     if (!meta || !date || (meta.eventDate || date) < today) continue;
     found.push({
       id: row.id,
-      name: meta.name || row.name,
+      // The list's name keeps the class ("… līga III sporta klasēm"); some page titles drop it.
+      name: (row.name.length >= (meta.name || "").length ? row.name : meta.name).trim(),
       url: chessResultsHref(`tnr${row.id}.aspx?lan=1`),
       startDate: date,
       endDate: meta.eventDate || date,
