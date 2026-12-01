@@ -19,7 +19,7 @@ import {
 import { sportClass } from "@/lib/chess/insights";
 import type { Dossier, Game, NextGame, Tournament, Upcoming } from "@/lib/chess/types";
 
-const box = "min-w-0 rounded-md border border-line bg-surface p-4";
+const box = "min-w-0 rounded-[28px] border border-line bg-surface p-4";
 
 function pts(value: number | null | undefined): string {
   if (value == null) return "—";
@@ -69,7 +69,7 @@ export function ClassCard({ dossier }: { dossier: Dossier }) {
     .filter((row): row is { tournament: Tournament; norm: NormResult } => row.norm != null && row.norm.played > 0)
     .slice(0, 6);
   return (
-    <section className={box}>
+    <section data-reveal className={box}>
       <h3 className="text-xl">Ceļš uz nākamo sporta klasi</h3>
       <p className="mt-1 text-sm">
         {current.label ? (
@@ -88,7 +88,7 @@ export function ClassCard({ dossier }: { dossier: Dossier }) {
             <li key={tournament.id} className="flex min-w-0 items-start gap-2 text-sm">
               <span
                 aria-hidden
-                className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-[3px] text-[11px] font-medium ${norm.met ? "bg-pine text-white" : norm.remaining ? "border border-pine text-pine" : "bg-bg-deep text-muted"}`}
+                className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-medium ${norm.met ? "bg-pine text-white" : norm.remaining ? "border border-pine text-pine" : "bg-bg-deep text-muted"}`}
               >
                 {norm.target}
               </span>
@@ -126,11 +126,11 @@ export function FideCard({ dossier }: { dossier: Dossier }) {
   if (!path.counted.length && !path.disregarded.length && !rated) return null;
   const counted = path.counted.length;
   return (
-    <section className={box}>
+    <section data-reveal className={box}>
       <h3 className="text-xl">Ceļš uz pirmo FIDE reitingu (ātrais šahs)</h3>
       <div className="mt-2 flex items-center gap-1.5" aria-label={`${Math.min(counted, FIDE_MIN_GAMES)} no ${FIDE_MIN_GAMES} partijām`}>
         {Array.from({ length: FIDE_MIN_GAMES }, (_, index) => (
-          <span key={index} className={`h-2.5 flex-1 rounded-[3px] ${index < counted ? "bg-pine" : "bg-line"}`} />
+          <span key={index} className={`h-2.5 flex-1 rounded-full ${index < counted ? "bg-pine" : "bg-line"}`} />
         ))}
       </div>
       <p className="mt-2 text-sm">
@@ -231,7 +231,7 @@ export function Timetable({ tournament, now, light = false }: { tournament: Tour
                 ? "bg-bg-deep text-muted line-through decoration-1"
                 : "border border-line";
           return (
-            <li key={row.round} className={`rounded-[3px] px-2 py-1 text-xs tabular-nums ${cls}`}>
+            <li key={row.round} className={`rounded-lg px-2 py-1 text-xs tabular-nums ${cls}`}>
               <span className="font-medium">{row.round}.</span> {days.size > 1 ? `${formatDate(row.date).slice(0, 5)} ` : ""}
               {row.time}
             </li>
@@ -287,21 +287,21 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
   const rows = dossier.upcoming;
   if (!rows.length && !entered.length) return null;
   return (
-    <section id="nakamie" className={`${box} scroll-mt-28`}>
+    <section id="nakamie" data-reveal className={`${box} scroll-mt-28`}>
       <h3 className="text-xl">Nākamie turnīri</h3>
       <p className="mt-1 text-sm text-muted">Valtera līmenim no chess-results Latvijas saraksta.</p>
       <ul className="mt-3 grid grid-cols-1 gap-3">
         {entered.map((tournament) => (
           <li key={tournament.id} className="text-sm">
-            <span className="mr-2 rounded-[3px] bg-pine px-2 py-0.5 text-xs font-medium text-white">Pieteikts</span>
+            <span className="mr-2 rounded-full bg-pine px-2 py-0.5 text-xs font-medium text-white">Pieteikts</span>
             <span className="font-medium">{tournament.name.replace(/[“”]/g, "")}</span>
             <span className="block text-muted tabular-nums">{formatDate(tournament.startDate || tournament.endDate)}</span>
           </li>
         ))}
         {rows.map((row) => (
           <li key={row.id} className="text-sm">
-            <span className="mr-2 rounded-[3px] bg-bg-deep px-2 py-0.5 text-xs font-medium text-muted">Nav pieteikts</span>
-            {row.fideRated ? <span className="mr-2 rounded-[3px] bg-pine-soft px-2 py-0.5 text-xs font-medium text-pine">FIDE reitings</span> : null}
+            <span className="mr-2 rounded-full bg-bg-deep px-2 py-0.5 text-xs font-medium text-muted">Nav pieteikts</span>
+            {row.fideRated ? <span className="mr-2 rounded-full bg-pine-soft px-2 py-0.5 text-xs font-medium text-pine">FIDE reitings</span> : null}
             <span className="font-medium">{row.name.replace(/[“”]/g, "")}</span>
             <span className="block text-muted">
               <span className="tabular-nums">
@@ -332,7 +332,7 @@ export function SeriesCard({ dossier }: { dossier: Dossier }) {
   const groups = seriesGroups(dossier.tournaments);
   if (!groups.length) return null;
   return (
-    <section className={box}>
+    <section data-reveal className={box}>
       <h3 className="text-xl">Turnīru sērijas</h3>
       {groups.map((group) => {
         const total = group.stages.reduce((sum, t) => sum + (t.points ?? 0), 0);
@@ -582,7 +582,7 @@ export function GoalLine({ tournament, light = false }: { tournament: Tournament
                   key={value}
                   type="button"
                   onClick={() => choose(value)}
-                  className={`h-9 min-w-9 rounded-[3px] px-2 text-sm tabular-nums ${light ? "border border-white/40 text-white" : "border border-line"} ${goal === value ? (light ? "bg-white text-pine" : "bg-pine text-white") : ""}`}
+                  className={`h-9 min-w-9 rounded-lg px-2 text-sm tabular-nums ${light ? "border border-white/40 text-white" : "border border-line"} ${goal === value ? (light ? "bg-white text-pine" : "bg-pine text-white") : ""}`}
                 >
                   {formatPoints(value)}
                 </button>
