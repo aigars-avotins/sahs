@@ -145,3 +145,13 @@ test("pairing pages and markers of tournaments that are no longer running are dr
   assert.ok(!keys.some((key) => key.includes("1466293")), keys.join(","));
   assert.ok(keys.some((key) => key.startsWith("round:") && !key.includes("1466293")), "the live tournament keeps its page");
 });
+
+test("a quick answer does not leave the wait timer running", async () => {
+  const h = harness(); await h.create().load(h.job);
+  let aborted = false;
+  const c = new SourceCoordinator({ read: async () => structuredClone(h.state()), write: async () => {} }, (async () => new Response("ok")) as typeof fetch, Date.now, (_ms, signal) => new Promise<void>((resolve) => { if (!signal) return resolve(); signal.addEventListener("abort", () => { aborted = true; resolve(); }); }));
+  const result = await c.load(h.job, 10_000);
+  assert.equal(result.ok, true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(aborted, true, "the timer is cancelled once the refresh has answered");
+});

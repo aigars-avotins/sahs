@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "valters-sahs",
+  "name": "sahs",
   "main": "dist/server/index.js",
   // Serve only on the custom domain: no *.workers.dev copy or preview URLs that skip its settings.
   "workers_dev": false,

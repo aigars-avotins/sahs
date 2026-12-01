@@ -10,6 +10,7 @@ Visi apmeklētāji izmanto vienu servera kešatmiņu. Poga **Atjaunot**, automā
 | --- | --- |
 | Aktīva turnīra spēlētāja kartīte un nākamās kārtas izloze | 30 sekundes (atvērta lapa pati jautā ik pēc 20 s, Cloudflare kešs 10 s; jauna izloze parādās parasti ~30–60 s laikā; pretinieka kopsavilkums seko nākamajā atjaunošanā, lai neaizkavētu pašu izlozi) |
 | Aktīvs turnīrs naktī (Rīgā 23:00–07:00) vai dienā bez kārtas (divu dienu turnīra starplaiks) | 10 minūtes |
+| Izlozes lapa, kad Valtera galdiņš jau zināms (rezultātu rāda kartīte) | 3 minūtes |
 | Aktīvā turnīra vietu kaimiņi | 15 minūtes |
 | Turnīra apraksts un datumi | 24 stundas |
 | Spēlētāja turnīru meklēšana (un visa atjaunošana, ja neviens turnīrs nenotiek) | 6 stundas |
@@ -49,7 +50,9 @@ npm run deploy
 
 `wrangler.jsonc` satur `CHESS_CACHE` Durable Object saistījumu un SQLite migrāciju. Visas Worker instances izmanto vienu objektu `valters-source-v2`, tādēļ apmeklētāju un ierīču skaits nepavairo avota pieprasījumus. Objekts glabā kešatmiņu un aiztures pastāvīgā SQLite storage: viena rinda katrai avota lapai (`cache_entry`) un viena aizturēm un kopsavilkumam (`cache_meta`), tāpēc rakstīšana pārraksta tikai mainītās rindas. Vecais vienas rindas formāts tiek pārnests automātiski. Fonti tiek piegādāti no šīs pašas lapas (`@fontsource-variable` faili ar pašu `@font-face` noteikumiem `src/styles.css`), nevis no Google. Pamata latīņu apakškopa neaptver kombinējamās diakritiskās zīmes, citādi Chrome “ā”, “ī”, “ē” zīmē ar nobīdītu garumzīmi; to pārbauda `tests/fonts.test.ts`.
 
-Cloudflare Git savienojumam: build komanda `npm run build`, deploy komanda `npm run deploy`. Arī `npm run build:cloudflare` paliek pieejama. Parastā būve pēc noklusējuma veido Cloudflare variantu; Node servera būvei jālieto `npm run build:node`. Izvietošanas komanda skaidri izmanto saknes `wrangler.jsonc`, pati palaiž būvi un augšupielādē `dist/server/index.js` kopā ar `dist/client` resursiem; tā nekompilē TanStack pirmkodu ar Wrangler bundleri. Esošam Worker jāsaglabā tā pašreizējais nosaukums laukā `name` un esošie domēna/Access iestatījumi. Jauna konfigurācija pati nepārceļ domēnu un neizvieto lapu. Ja ieslēgta Cloudflare Access aizsardzība, tā jāpiemēro visai lietotnei, ieskaitot servera funkcijas. Lapā nav savas autentifikācijas.
+Cloudflare Git savienojumam: build komanda `npm run build`, deploy komanda `npm run deploy`. Arī `npm run build:cloudflare` paliek pieejama. Parastā būve pēc noklusējuma veido Cloudflare variantu; Node servera būvei jālieto `npm run build:node`. Izvietošanas komanda skaidri izmanto saknes `wrangler.jsonc`, pati palaiž būvi un augšupielādē `dist/server/index.js` kopā ar `dist/client` resursiem; tā nekompilē TanStack pirmkodu ar Wrangler bundleri. Esošam Worker jāsaglabā tā pašreizējais nosaukums laukā `name` (Cloudflare tas ir `sahs`; līdz 2026-12 konfigurācijā bija `valters-sahs`, un manuāls `npm run deploy` būtu izveidojis atsevišķu Worker bez domēna) un esošie domēna/Access iestatījumi. Worker atbild uz `saha.kalns.eu`, `saha.pie.pe` un `sahs.pie.pe` (visi trīs ir Custom Domains vienam Worker).
+
+Katra avota atjaunošana Workers Logs ieraksta vienu JSON rindu `{"event":"refresh", ms, requests, failed, ok, live, nextInSeconds}` (kļūdas gadījumā arī `error`, `failures`), tāpēc pēc turnīra dienas var redzēt, cik pieprasījumu un cik ilgi gāja avotam un kuri neizdevās. Jauna konfigurācija pati nepārceļ domēnu un neizvieto lapu. Ja ieslēgta Cloudflare Access aizsardzība, tā jāpiemēro visai lietotnei, ieskaitot servera funkcijas. Lapā nav savas autentifikācijas.
 
 ## Statistikas precizitāte
 

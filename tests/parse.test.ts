@@ -130,3 +130,42 @@ test("the round number on a pairing page is read, so another round's page is not
   assert.equal(parseRoundNumber(fixture("round-live")), 6);
   assert.equal(parseRoundNumber("<html><title>x</title></html>"), null);
 });
+
+// Real pages from other organizers (names replaced), 2026-11/12: other pairing and card layouts.
+for (const [label, note] of [
+  ["tukums", "header row marked CRng1b, no Gr column"],
+  ["junior", "no start-number columns, 8 cells per row"],
+] as const) {
+  test(`pairing page and card agree on another organizer's layout (${note})`, () => {
+    const card = parsePlayerCard(fixture(`corpus-${label}-card`));
+    const sum = card.games.reduce((total, game) => total + (game.score ?? 0), 0);
+    assert.equal(sum, card.points, "card points equal the sum of its results");
+    const game = card.games.find((row) => row.round === 2)!;
+    const seat = parseRoundPairing(fixture(`corpus-${label}-round`), "1", 2, "url", card.name);
+    assert.ok(seat, "Valters's seat is found");
+    assert.equal(seat.opponent, game.opponent, "a normal game is not read as a bye");
+    assert.equal(seat.board, game.board);
+    assert.equal(seat.color, game.color);
+    assert.equal(seat.pending, false);
+  });
+}
+
+test("a seat is found by name when the page has neither start numbers nor links", () => {
+  const card = parsePlayerCard(fixture("corpus-junior-card"));
+  const html = fixture("corpus-junior-round").replace(/<a [^>]*>([^<]*)<\/a>/g, "$1");
+  const seat = parseRoundPairing(html, "1", 2, "url", card.name);
+  assert.equal(seat?.opponent, card.games.find((row) => row.round === 2)?.opponent);
+});
+
+test("round-robin card (no board column) and its all-rounds pairing page", () => {
+  const card = parsePlayerCard(fixture("corpus-rr-card"));
+  assert.equal(card.games.length, 14);
+  assert.equal(card.games.reduce((total, game) => total + (game.score ?? 0), 0), card.points);
+  assert.ok(card.games.every((game) => game.board === 0 && /[A-Za-zĀ-ž]/.test(game.opponent)), "opponent names, not ratings");
+  assert.equal(card.games[0].unplayed ?? (card.games[0].opponent === "bye" ? "bye" : ""), "bye");
+  const round2 = card.games.find((row) => row.round === 2)!;
+  const seat = parseRoundPairing(fixture("corpus-rr-round"), "1", 2, "url", card.name);
+  assert.equal(seat?.opponent, round2.opponent, "the wanted round, not round 1 at the top of the page");
+  assert.equal(seat?.color, round2.color);
+  assert.equal(parseRoundPairing(fixture("corpus-rr-round"), "1", 1, "url", card.name)?.opponent, "brīvs");
+});

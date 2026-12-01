@@ -45,8 +45,8 @@ export interface StateStore {
 export interface SourceContext {
   /** With `keepStale`, a failed reload (other than a source refusal) returns the previous value instead of throwing. */
   memo<T>(key: string, ttl: number, load: () => Promise<T>, options?: { keepStale?: boolean }): Promise<T>;
-  /** True when the key has a cached value (fresh or not), without loading anything. */
-  has(key: string): boolean;
+  /** The cached value (fresh or not), without loading anything. */
+  peek<T>(key: string): T | undefined;
   request(url: string, init?: RequestInit): Promise<Response>;
 }
 export class SourceError extends Error {
@@ -103,7 +103,13 @@ export class SourceCoordinator {
     // Native Workers fetch requires the global receiver, not this coordinator.
     private fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
     private now = Date.now,
-    private pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+    // The signal ends a wait early: an unfinished timer would keep the Durable Object
+    // running (and billed) for the whole wait after the answer was already sent.
+    private pause = (ms: number, signal?: AbortSignal) =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+      }),
   ) {}
 
   /**
@@ -131,7 +137,9 @@ export class SourceCoordinator {
     const saved = await this.store.read();
     const snapshot = saved?.snapshot;
     if (!saved || !snapshot) return run;
-    return Promise.race([run, this.pause(waitMs).then(() => this.reply(saved, snapshot))]);
+    const done = new AbortController();
+    void run.finally(() => done.abort());
+    return Promise.race([run, this.pause(waitMs, done.signal).then(() => this.reply(saved, snapshot))]);
   }
 
   private reply(state: CacheState, snapshot: Success): Success {
@@ -167,11 +175,15 @@ export class SourceCoordinator {
       if (state.snapshot) return reply(state.snapshot);
       return { ok: false, error: state.lastError || "Iepriekšējā ielāde neizdevās. Tās iemesls vecajā versijā netika saglabāts.", nextCheckAt: new Date(state.nextAllowedAt).toISOString() };
     }
+    // One log line per refresh (Workers Logs): what was asked of chess-results and how it went.
+    const started = this.now();
+    const trace = { requests: 0, failed: [] as string[] };
+    const log = (fields: Record<string, unknown>) => console.log(JSON.stringify({ event: "refresh", ms: this.now() - started, requests: trace.requests, failed: trace.failed, ...fields }));
     // Persist before any network access: eviction/restart cannot reset the guard.
     state.nextAllowedAt = this.now() + ACTIVE_TTL;
     await this.store.write(state);
     const context: SourceContext = {
-      has: (key) => key in state.entries,
+      peek: <T,>(key: string) => state.entries[key]?.value as T | undefined,
       memo: async <T,>(key: string, ttl: number, load: () => Promise<T>, options?: { keepStale?: boolean }): Promise<T> => {
         const cached = state.entries[key];
         if (cached && this.now() - cached.at < ttl) return cached.value as T;
@@ -196,8 +208,10 @@ export class SourceCoordinator {
         if (wait > 0) await this.pause(wait);
         state.nextRequestAt = this.now() + REQUEST_GAP;
         await this.store.write(state);
+        trace.requests += 1;
         const response = await this.fetcher(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(20_000) });
         if (!response.ok && !(response.status >= 300 && response.status < 400)) {
+          trace.failed.push(`${response.status} ${target.pathname}${target.search.replace(/&?lan=1/, "")}`);
           const raw = response.headers.get("retry-after");
           const seconds = raw ? Number(raw) : NaN;
           const delay = raw ? (Number.isFinite(seconds) ? seconds * 1000 : Date.parse(raw) - this.now()) : 0;
@@ -226,6 +240,7 @@ export class SourceCoordinator {
         else if (/^(?:glance|opp):/.test(key) && this.now() - state.entries[key].at > HISTORY_TTL) delete state.entries[key];
       }
       await this.store.write(state);
+      log({ ok: true, live: liveIds.size > 0, nextInSeconds: Math.round((state.nextAllowedAt - this.now()) / 1000) });
       return reply(result);
     } catch (error) {
       state.failures += 1;
@@ -240,6 +255,7 @@ export class SourceCoordinator {
       state.retryAfterUntil = error instanceof SourceError && error.retryAfter > 0 ? this.now() + error.retryAfter : undefined;
       if (state.snapshot) state.snapshot = { ...state.snapshot, stale: true, warning: `Atjaunošana neizdevās. ${message} Rādu pēdējos derīgos datus.` };
       await this.store.write(state);
+      log({ ok: false, error: message, failures: state.failures, nextInSeconds: Math.round((state.nextAllowedAt - this.now()) / 1000) });
       if (state.snapshot) return reply(state.snapshot);
       return { ok: false, error: message, nextCheckAt: new Date(state.nextAllowedAt).toISOString() };
     }

@@ -18,6 +18,10 @@ Publiskā lapa ir Cloudflare Worker. Pārlūks nesaņem chess-results sīkdatnes
 | `src/worker.ts`, `src/lib/edge-cache.ts` | Drošības galvenes un 20 s malas kešs lapai un datu pieprasījumiem |
 | `src/lib/chess/sql-store.ts` | Kešatmiņa SQLite: viena rinda katrai avota lapai, vecā formāta pārnešana |
 
+## Lapu izkārtojumi
+
+Kartītes un izlozes kolonnas tiek noteiktas pēc virsraksta rindas (`CRg1b` vai `CRng1b`), nevis pēc fiksētām pozīcijām: organizatoriem atšķiras kolonnas “Gr”, reitingi, starta numuri, klubs un galdiņš. Apli (round-robin) kartītē nav “Bo.” kolonnas, un tā izlozes lapa rāda visas kārtas vienā tabulā zem rindām “Round N”, tāpēc tiek ņemta tikai vajadzīgā kārta. Ja izlozes lapā nav ne starta numuru, ne saišu, Valtera vieta tiek atrasta pēc vārda. 2026-12 audits: 8 citu organizatoru turnīros 5 izlozes lapās parasta partija tika nolasīta kā brīvā kārta; testi `corpus-*` (vārdi aizstāti) to sargā.
+
 ## Nākamā partija
 
 Aktīvam turnīram vispirms tiek lasīta Valtera kartīte (`art=9`). Ja tajā ir partija bez rezultāta, tā ir nākamais pāris. Papildus tiek lasīta kārtas izloze (`art=2`), lai paņemtu galdiņu, krāsu un kārtas sākuma laiku. Izlozes publicēšanas laiku chess-results nedod, tāpēc lapa to nerāda.

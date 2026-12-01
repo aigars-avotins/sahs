@@ -225,10 +225,16 @@ function snrIn(html: string | undefined): string | undefined {
   return html ? decodeEntities(html).match(/[?&]snr=(\d+)/i)?.[1] : undefined;
 }
 
-/** Column titles of a table's header row ("CRg1b"), in cell order. */
-function headerTitles(html: string): string[] {
-  const row = html.match(/<tr class="CRg1b"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
-  return [...row.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((match) => cleanText(match[1]));
+/**
+ * Column titles of a table's header row, in cell order. Pages mark it "CRg1b" or "CRng1b"
+ * (2026-12: Tukums, Aizkraukle); with `needs`, the first header that has all those titles.
+ */
+function headerTitles(html: string, needs: string[] = []): string[] {
+  for (const match of html.matchAll(/<tr class="CRn?g1b"[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const titles = [...match[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((cell) => cleanText(cell[1]));
+    if (needs.every((title) => titles.includes(title))) return titles;
+  }
+  return [];
 }
 
 function federationIn(html: string | undefined): string {
@@ -291,6 +297,35 @@ export type CardParse = {
   games: Array<Omit<Game, "tournamentId" | "tournamentName" | "tournamentDate" | "location">>;
 };
 
+type CardLayout = { round: number; board: number; title: number; name: number; rating: number; fed: number; club: number; points: number; result: number };
+
+/**
+ * Game-table columns from the header ("Rd. Bo. SNo · Name Rtg FED Club/City Pts. Res.").
+ * Round-robin cards have no "Bo." column, some cards no club. Null when there is no header.
+ */
+function cardLayout(html: string): CardLayout | null {
+  const titles = headerTitles(html, ["Name", "Res."]);
+  if (!titles.length) return null;
+  const name = titles.indexOf("Name");
+  return {
+    round: Math.max(0, titles.indexOf("Rd.")),
+    board: titles.indexOf("Bo."),
+    title: name - 1,
+    name,
+    rating: titles.indexOf("Rtg"),
+    fed: titles.indexOf("FED"),
+    club: titles.indexOf("Club/City"),
+    points: titles.indexOf("Pts."),
+    result: titles.indexOf("Res."),
+  };
+}
+
+/** The older fixed layout, decided by the cell count (10+ cells: with a club column). */
+function legacyCardLayout(cells: number): CardLayout {
+  const withClub = cells >= 10;
+  return { round: 0, board: 1, title: 3, name: 4, rating: 5, fed: 6, club: withClub ? 7 : -1, points: withClub ? 8 : 7, result: withClub ? 9 : 8 };
+}
+
 export function parsePlayerCard(html: string): CardParse {
   const info = new Map<string, string>();
   const infoRe =
@@ -301,29 +336,31 @@ export function parsePlayerCard(html: string): CardParse {
   const games: CardParse["games"] = [];
   const gameRows = extractRows(html, "CRng");
   const rows = gameRows.length > 0 ? gameRows : extractRows(html, "CRg");
+  const header = cardLayout(html);
   for (const row of rows) {
     const cells = splitCells(row);
-    if (cells.length < 9) continue;
-    const opponent = cellText(cells[4]);
-    if (!opponent) continue;
-    const withClub = cells.length >= 10;
-    const resultCell = cells[withClub ? 9 : 8];
+    const at = header ?? legacyCardLayout(cells.length);
+    if (cells.length <= Math.max(at.name, at.result) || (!header && cells.length < 9)) continue;
+    const cell = (index: number) => (index >= 0 ? cells[index] ?? "" : "");
+    const opponent = cellText(cell(at.name));
+    if (!opponent || opponent === "Name") continue;
+    const resultCell = cell(at.result);
     const colorClass = resultCell.match(/class="(Farbe[^"]*)"/i)?.[1] ?? "";
     const color: PieceColor = /Farbew/i.test(colorClass) ? "white" : colorClass ? "black" : "unknown";
     const resultRaw = cellText(resultCell);
     const parsed = parseResult(resultRaw);
-    const rating = parsePoints(cellText(cells[5]));
+    const rating = parsePoints(cellText(cell(at.rating)));
     games.push({
-      round: parsePoints(cellText(cells[0])) ?? 0,
-      board: parsePoints(cellText(cells[1])) ?? 0,
+      round: parsePoints(cellText(cell(at.round))) ?? 0,
+      board: parsePoints(cellText(cell(at.board))) ?? 0,
       opponent,
-      opponentFideId: cells[4].match(/(?:fideid|fide_id|id)=(\d{5,})/i)?.[1],
-      opponentSnr: snrIn(cells[4]),
-      opponentTitle: cellText(cells[3]),
+      opponentFideId: cell(at.name).match(/(?:fideid|fide_id|id)=(\d{5,})/i)?.[1],
+      opponentSnr: snrIn(cell(at.name)),
+      opponentTitle: cellText(cell(at.title)),
       opponentRating: rating && rating > 0 ? rating : null,
-      opponentFed: cellText(cells[6]),
-      opponentClub: withClub ? cellText(cells[7]) : "",
-      opponentPoints: parsePoints(cellText(cells[withClub ? 8 : 7])),
+      opponentFed: cellText(cell(at.fed)),
+      opponentClub: cellText(cell(at.club)),
+      opponentPoints: parsePoints(cellText(cell(at.points))),
       result: parsed.result,
       resultRaw,
       score: parsed.score,
@@ -410,9 +447,12 @@ const LEGACY_PAIRING: PairingLayout = {
   whitePts: 8, blackPts: 10, whiteRtg: 7, blackRtg: 15, whiteFlag: 6, blackFlag: 14,
 };
 
-/** Columns from the header ("Bo. No. · · White Gr Rtg Pts. Result Pts. · Black Gr Rtg · No."). */
+/**
+ * Columns from the header ("Bo. No. · · White Gr Rtg Pts. Result Pts. · Black Gr Rtg · No.").
+ * Layouts differ by organizer: without "Gr", without ratings, without start numbers.
+ */
 function pairingLayout(html: string): PairingLayout {
-  const titles = headerTitles(html);
+  const titles = headerTitles(html, ["White", "Black", "Result"]);
   const white = titles.indexOf("White");
   const black = titles.indexOf("Black");
   const result = titles.indexOf("Result");
@@ -430,9 +470,37 @@ function pairingLayout(html: string): PairingLayout {
     blackPts: titles.lastIndexOf("Pts."),
     whiteRtg: titles.indexOf("Rtg"),
     blackRtg: titles.lastIndexOf("Rtg"),
+    // Flags are found by their "tn_XXX" class (see federationOf); these are only fallbacks.
     whiteFlag: white - 2,
     blackFlag: black + 3,
   };
+}
+
+/** The opponent's federation: the nearest flag cell on their side of the board. */
+function federationOf(cells: string[], at: PairingLayout, white: boolean): string {
+  const order = white
+    ? cells.slice(0, at.white).reverse()
+    : cells.slice(at.black + 1);
+  for (const cell of order) {
+    const fed = federationIn(cell);
+    if (fed) return fed;
+  }
+  return "";
+}
+
+/**
+ * Round-robin pairing pages list every round in one table, each under a "Round N" row, and
+ * ignore the requested round. Returns only the wanted round's part ("" when it is not there);
+ * a single-round page is returned unchanged.
+ */
+function roundSection(html: string, round: number): string {
+  const marks = [...html.matchAll(/<td[^>]*colspan="\d+"[^>]*>\s*Round\s+(\d+)\b[^<]*<\/td>/gi)];
+  if (marks.length < 2) return html;
+  const index = marks.findIndex((mark) => Number(mark[1]) === round);
+  if (index < 0) return "";
+  const start = marks[index].index ?? 0;
+  const end = marks[index + 1]?.index ?? html.length;
+  return html.slice(start, end);
 }
 
 export function parseRoundPairing(
@@ -440,19 +508,27 @@ export function parseRoundPairing(
   snr: string,
   round: number,
   pageUrl: string,
+  /** Fallback when the page has neither start numbers nor player links. */
+  playerName = "",
 ): RoundSeat | null {
   const wanted = snr.trim();
-  if (!wanted) return null;
+  const wantedName = playerName ? foldName(playerName).replace(/[^a-z0-9]+/g, " ").trim() : "";
+  if (!wanted && !wantedName) return null;
+  html = roundSection(html, round);
   const at = pairingLayout(html);
+  const needed = Math.max(at.white, at.black, at.result);
   // Live chess-results pages mark pairing rows "CRg1/2"; older ones "CRng1/2".
   for (const row of [...extractRows(html, "CRng"), ...extractRows(html, "CRg")]) {
     const cells = splitCells(row);
-    if (cells.length < 10) continue;
-    const text = (index: number) => cellText(cells[index] ?? "");
+    if (cells.length <= needed) continue;
+    const text = (index: number) => (index >= 0 ? cellText(cells[index] ?? "") : "");
+    if (text(at.white) === "White") continue; // header row inside the table
     const whiteSnr = snrIn(cells[at.white]) || text(at.whiteSnr);
     const blackSnr = snrIn(cells[at.black]) || text(at.blackSnr);
-    const isWhite = whiteSnr === wanted;
-    const isBlack = !isWhite && blackSnr === wanted;
+    const folded = (index: number) => foldName(text(index)).replace(/[^a-z0-9]+/g, " ").trim();
+    const bySnr = Boolean(wanted) && (whiteSnr === wanted || blackSnr === wanted);
+    const isWhite = bySnr ? whiteSnr === wanted : !whiteSnr && Boolean(wantedName) && folded(at.white) === wantedName;
+    const isBlack = !isWhite && (bySnr ? blackSnr === wanted : !blackSnr && Boolean(wantedName) && folded(at.black) === wantedName);
     if (!isWhite && !isBlack) continue;
     const side = isWhite
       ? { name: at.black, title: at.blackTitle, pts: at.blackPts, rtg: at.blackRtg, flag: at.blackFlag }
@@ -471,7 +547,7 @@ export function parseRoundPairing(
       opponentFideId: opponentCell?.match(/(?:fideid|fide_id|id)=(\d{5,})/i)?.[1],
       opponentSnr: bye ? undefined : snrIn(opponentCell),
       opponentRating: rating && rating > 0 ? rating : null,
-      opponentFed: bye ? "" : federationIn(cells[side.flag]) || text(side.flag),
+      opponentFed: bye ? "" : federationOf(cells, at, !isWhite),
       opponentPoints: bye ? null : parsePoints(text(side.pts)),
       url: pageUrl,
       pending: !bye && pairingIsPending(text(at.result)),

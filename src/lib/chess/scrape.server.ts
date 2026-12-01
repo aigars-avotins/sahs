@@ -10,6 +10,8 @@ import type { LoadResult, NextGame, OpponentGlance, Standings } from "./types";
 const FIDE_ID = PLAYER.fideId;
 const UA = "ValtersAssistant/2.0 (personal chess dashboard; +https://kalns.eu)";
 const MAX_TOURNAMENTS = 100;
+/** Pairing page of a round whose pairing is already known. */
+const PAIRED_TTL = 3 * 60_000;
 const SEARCH_URL = "https://chess-results.com/spielersuche.aspx?lan=1";
 
 function storeCookies(jar: Map<string, string>, response: Response) {
@@ -104,7 +106,7 @@ function glanceFrom(fideId: string, hits: SearchHit[]): OpponentGlance {
 export async function withGlance(source: SourceContext, next: NextGame, tournamentId: string): Promise<NextGame> {
   if (isBye(next.opponent)) return next;
   const seen = `seen:${tournamentId}:${next.round}:${next.opponentSnr || next.opponent}`;
-  if (!source.has(seen)) {
+  if (source.peek(seen) === undefined) {
     await source.memo(seen, HISTORY_TTL, async () => true);
     return next;
   }
@@ -232,13 +234,17 @@ async function tournamentData(source: SourceContext, hit: SearchHit, today: stri
     const round = next?.round || lastRound + 1;
     if (round <= (meta.roundsScheduled ?? round)) {
       const url = `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=2&rd=${round}&flag=30`;
-      const parsed = await optional(source.memo(`round:${hit.id}:${round}`, ACTIVE_TTL, async () => {
+      const roundKey = `round:${hit.id}:${round}`;
+      // Once Valters's seat is on the page it rarely changes; the card (every 30 s) still shows
+      // the result. Re-reading the page only every few minutes halves the requests to the source.
+      const known = source.peek<{ seat: { pending: boolean } | null }>(roundKey)?.seat?.pending;
+      const parsed = await optional(source.memo(roundKey, known ? PAIRED_TTL : ACTIVE_TTL, async () => {
         const html = (await request(source, url)).html;
         if (!/<title>[\s\S]*Chess-Results/i.test(html) && !/class=["']CR/i.test(html)) throw new Error("Izlozes lapa nav atpazīta.");
         // A page for a round that is not paired yet may show another round: ignore its seat then.
         const shown = parseRoundNumber(html);
         if (shown != null && shown !== round) return { seat: null, startsAt: "", startsOn: "" };
-        return { seat: parseRoundPairing(html, hit.snr, round, url), startsAt: parseRoundClock(html), startsOn: parseRoundDate(html) };
+        return { seat: parseRoundPairing(html, hit.snr, round, url, card.name), startsAt: parseRoundClock(html), startsOn: parseRoundDate(html) };
       }, { keepStale: true }), { seat: null, startsAt: "", startsOn: "" });
       const when = { startsAt: parsed.startsAt, startsOn: parsed.startsOn || undefined };
       if (parsed.seat?.pending) next = { ...parsed.seat, ...when };

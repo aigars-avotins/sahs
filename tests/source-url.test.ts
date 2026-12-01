@@ -98,7 +98,7 @@ test('a new pairing is published before the opponent lookup, which follows on th
   const { withGlance } = await import('../src/lib/chess/scrape.server');
   const entries = new Map<string, unknown>(); const requests: string[] = [];
   const source = {
-    has: (key: string) => entries.has(key),
+    peek: (key: string) => entries.get(key) as any,
     memo: async <T,>(key: string, _ttl: number, load: () => Promise<T>) => { if (!entries.has(key)) entries.set(key, await load()); return entries.get(key) as T; },
     request: async (url: string) => { requests.push(url); return new Response('<html></html>'); },
   };
