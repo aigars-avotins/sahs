@@ -3,7 +3,7 @@ import {
   parseRoundPairing, parseSearchResults, parseStandings, parseTournamentMeta,
   isBye, parseRoundDate, parseFederationList, parsePlacing, parseSchedule, parseRoundNumber, pendingGameFromCard, rigaToday, type CardParse, type SearchHit, type TournamentMeta,
 } from "./parse";
-import { EXTRA_PLACE, EXTRA_TOURNAMENTS, PLAYER } from "./config";
+import { CACHE_OBJECT, EXTRA_PLACE, EXTRA_TOURNAMENTS, PLAYER } from "./config";
 import { classOfName, sportClass } from "./insights";
 import { chessResultsHref } from "./source-url";
 import { ACTIVE_TTL, FINISH_DAYS, FINISH_TTL, HISTORY_TTL, META_TTL, SEARCH_TTL, SourceError, daysBefore, isRefusal, type SourceContext } from "./coordinator.server";
@@ -379,7 +379,7 @@ export async function loadDossier(): Promise<LoadResult> {
     const { env } = await import("cloudflare:workers");
     const namespace = (env as unknown as { CHESS_CACHE: DurableObjectNamespace }).CHESS_CACHE;
     if (!namespace) throw new Error("CHESS_CACHE saistījums nav konfigurēts.");
-    const response = await namespace.get(namespace.idFromName("valters-source-v2")).fetch("https://cache/dossier");
+    const response = await namespace.get(namespace.idFromName(CACHE_OBJECT)).fetch("https://cache/dossier");
     return response.json() as Promise<LoadResult>;
   }
   const { loadWithFileCache } = await import("./file-cache.server");

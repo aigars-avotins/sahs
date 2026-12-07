@@ -14,5 +14,5 @@ data.tournaments[0].schedule = Array.from({ length: 8 }, (_, index) => ({ round:
 data.tournaments[0].fideRated = true;
 data.tournaments[0].nextGame!.oppDay = { points: 2, games: [{ round: 1, opponent: "Bērziņš-Ozoliņš, Jānis Pēteris", result: "win", color: "black" }, { round: 2, opponent: "Kalniņa, Anna", result: "draw", color: "white" }] };
 data.upcoming = [{ id: "999", name: "“Build Your Dreams”- 3.sp. kl. klasifikācijas turnīrs - IV posms (19.12.2026) ar ļoti garu nosaukumu", url: "https://chess-results.com/tnr999.aspx?lan=1", startDate: "2099-12-19", endDate: "2099-12-19", location: "Monika Centrum Hotels telpās, Elizabetes ielā 21, Rīgā.", timeControl: "Rapid · 10 min + 5 s", rounds: 8, fideRated: true }];
-const state = emptyState(); state.nextAllowedAt = Date.now() + 60_000; state.snapshot = {ok:true,dossier:data,stale:false,warning:null};
+const state = emptyState(); state.nextAllowedAt = Date.now() + 24 * 60 * 60_000; /* no real chess-results requests during a test run */ state.snapshot = {ok:true,dossier:data,stale:false,warning:null};
 await mkdir(".cache/visual",{recursive:true});await writeFile(".cache/visual/source-v2.json",JSON.stringify(state));

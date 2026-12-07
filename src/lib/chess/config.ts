@@ -1,5 +1,8 @@
 import type { SearchHit } from "./parse";
 
+/** The one Durable Object every Worker instance uses: source cache and push subscriptions. */
+export const CACHE_OBJECT = "valters-source-v2";
+
 /** Everything specific to the one player this page follows. */
 export const PLAYER = {
   displayName: "Valters Avotiņš",

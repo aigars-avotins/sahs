@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CalendarPlus, CheckCircle2, Clock, ExternalLink, Share2, Target } from "lucide-react";
 import { formatDate, formatPoints, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
 import { safeStorage } from "@/lib/storage";
@@ -6,6 +6,7 @@ import { chessResultsHref } from "@/lib/chess/source-url";
 import {
   FIDE_FLOOR,
   FIDE_MIN_GAMES,
+  byeFlip,
   currentClass,
   fidePath,
   gameMinutes,
@@ -49,14 +50,25 @@ function normSentence(norm: NormResult): string {
   return `${base}. Pietrūka ${formatPoints(norm.shortBy)} ${norm.shortBy === 0.5 ? "punkta" : "punktu"}.`;
 }
 
+/** Only where counting the bye would flip the outcome: the rules do not say, so the page says so. */
+function byeCaveat(tournament: Tournament, norm: NormResult): string {
+  const other = byeFlip(tournament, norm);
+  if (!other) return "";
+  return other.met
+    ? "Brīvā kārta te nav ieskaitīta. Ja LŠF to skaita kā partiju, norma ir izpildīta — vērts pajautāt trenerim."
+    : "Brīvā kārta te nav ieskaitīta. Ja LŠF to skaita kā partiju, norma nav izpildīta.";
+}
+
 /** One line under a tournament: the class norm it offers and how it went. */
 export function NormLine({ tournament, light = false }: { tournament: Tournament; light?: boolean }) {
   const norm = normFor(tournament);
   if (!norm || (norm.played === 0 && norm.remaining === 0)) return null;
+  const caveat = byeCaveat(tournament, norm);
   return (
     <p className={`text-sm ${light ? "mt-1 text-on-pine" : "mb-2 " + (norm.met ? "text-pine" : "text-muted")}`}>
       {norm.met ? <CheckCircle2 className="mr-1 inline size-4 align-[-3px]" aria-hidden /> : null}
       {normSentence(norm)}
+      {caveat ? ` ${caveat}` : ""}
     </p>
   );
 }
@@ -96,17 +108,29 @@ export function ClassCard({ dossier }: { dossier: Dossier }) {
                 <span className="block truncate font-medium">{tournament.name.replace(/[“”]/g, "")}</span>
                 <span className="text-muted">
                   {formatDate(tournament.endDate)} · {formatPoints(norm.points)} no {norm.played} · {normSentence(norm).split(". ").slice(1).join(". ")}
+                  {byeCaveat(tournament, norm) ? ` ${byeCaveat(tournament, norm)}` : ""}
                 </span>
               </span>
             </li>
           ))}
         </ul>
       ) : null}
-      <p className="mt-3 text-xs text-muted">
-        Pēc LŠF noteikumiem (2024): normu vērtē tikai klasifikācijas turnīros, Šveices sistēmā vajag vismaz 7 partijas, uzvaras bez
-        spēles un brīvās kārtas neskaita, normu noapaļo līdz pusei punkta. Klasi piešķir kluba vai sporta skolas vadītājs.
-      </p>
+      <HowCounted>
+        Pēc LŠF noteikumiem (2024): normu vērtē tikai klasifikācijas turnīros, Šveices sistēmā vajag vismaz 7 partijas, uzvaras bez spēles
+        neskaita, normu noapaļo līdz pusei punkta. Brīvās kārtas noteikumos nav minētas; šeit tās neskaita tāpat kā uzvaras bez spēles, un, ja
+        tas mainītu iznākumu, pie turnīra ir piezīme. Klasi piešķir kluba vai sporta skolas vadītājs.
+      </HowCounted>
     </section>
+  );
+}
+
+/** The rule behind a card's numbers: one tap away instead of under every number. */
+function HowCounted({ children }: { children: ReactNode }) {
+  return (
+    <details className="mt-3">
+      <summary className="cursor-pointer text-sm text-muted">Kā tas rēķināts</summary>
+      <p className="mt-1 text-xs text-muted">{children}</p>
+    </details>
   );
 }
 
@@ -148,10 +172,10 @@ export function FideCard({ dossier }: { dossier: Dossier }) {
         </p>
       ) : null}
       {rated ? <p className="mt-1 text-sm text-muted">Nākamie FIDE reitinga turnīri: {rated} (sarakstā “Nākamie turnīri”).</p> : null}
-      <p className="mt-3 text-xs text-muted">
+      <HowCounted>
         FIDE ātrā šaha noteikumi (2024): vismaz 5 partijas pret reitingotiem 26 mēnešu laikā; aprēķinam pieskaita divus 1800 pretiniekus ar
         neizšķirtu; publicē, ja reitings ir vismaz 1400. Aplēse ir orientējoša.
-      </p>
+      </HowCounted>
     </section>
   );
 }

@@ -89,6 +89,34 @@ export function normFor(tournament: Tournament): NormResult | null {
   };
 }
 
+/**
+ * The same norm if byes counted as played games. LŠF 1.7 leaves out forfeit wins and says nothing
+ * about byes; this page leaves byes out too and shows this variant only where it would change the outcome.
+ */
+export function normWithByes(tournament: Tournament): NormResult | null {
+  if (!tournament.games.some((game) => game.unplayed === "bye")) return null;
+  return normFor({ ...tournament, games: tournament.games.map((game) => (game.unplayed === "bye" ? { ...game, unplayed: undefined } : game)) });
+}
+
+/** A finished tournament whose norm outcome would flip if its bye counted: that other outcome. */
+export function byeFlip(tournament: Tournament, norm: NormResult): NormResult | null {
+  if (norm.remaining > 0) return null;
+  const other = normWithByes(tournament);
+  return other && other.met !== norm.met ? other : null;
+}
+
+/** The official place: chess-results' rank after tiebreaks; a shared place without it is no single place. */
+export function officialPlace(tournament: Tournament): number | null {
+  if (tournament.rank != null && tournament.rank > 0) return tournament.rank;
+  const placing = tournament.placing;
+  return placing && placing.tied === 1 ? placing.from : null;
+}
+
+export function bestPlace(tournaments: Tournament[]): number | null {
+  const places = tournaments.map(officialPlace).filter((place): place is number => place != null);
+  return places.length ? Math.min(...places) : null;
+}
+
 const CLASS_ORDER = ["", "IV", "III", "II", "I"];
 
 /** Valters's class: the newest ranking list that shows one, else the best norm met here. */

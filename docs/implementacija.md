@@ -13,9 +13,11 @@ Publiskā lapa ir Cloudflare Worker. Pārlūks nesaņem chess-results sīkdatnes
 | `src/lib/chess/config.ts` | Spēlētāja vārds, FIDE numurs, turnīri bez FIDE numura, vietas un sporta klases |
 | `src/lib/chess/stats.ts` | Tempa noteikšana (`paceOf`) un filtrētā statistika (`scopedDossier`) |
 | `src/lib/chess/coordinator.server.ts` | Kopīgā kešatmiņa, intervāli un kļūdu aizture |
-| `src/chess-cache.ts` | Durable Object: 10 s gaidīšana uz atjaunošanu, alarm tās pabeigšanai |
+| `src/chess-cache.ts` | Durable Object: 10 s gaidīšana uz atjaunošanu, alarm tās pabeigšanai un paziņojumu pārbaudēm, push RPC |
 | `src/lib/chess/insights.ts` | Statistikas aprēķini: filtri, sērijas, pret stiprākiem/vājākiem, turnīra puses, galdi, sporta klases, atkārtotie pretinieki |
-| `src/worker.ts`, `src/lib/edge-cache.ts` | Drošības galvenes un 20 s malas kešs lapai un datu pieprasījumiem |
+| `src/worker.ts`, `src/lib/edge-cache.ts` | Drošības galvenes, 10 s malas kešs lapai un datu pieprasījumiem (atslēgā izvietošanas versija), vienkāršs 404 trūkstošiem `/assets/` failiem |
+| `src/lib/push/` | Web Push bez bibliotēkām: šifrēšana un VAPID (`webpush.ts`), abonementi un sūtīšana (`center.ts`), `/push/` ceļi (`routes.ts`), pārlūka puse (`client.ts`) |
+| `public/sw.js`, `src/lib/offline.ts` | Service worker: lapas kopija bez interneta, failu kešs, push paziņojumi |
 | `src/lib/chess/sql-store.ts` | Kešatmiņa SQLite: viena rinda katrai avota lapai, vecā formāta pārnešana |
 
 ## Lapu izkārtojumi
@@ -35,6 +37,23 @@ Visi aprēķini ir `src/lib/chess/progress.ts`, attēlojums `src/components/extr
 - **Rezultāta attēls** (1080×1350 PNG, `navigator.share` vai lejupielāde).
 - **Pretinieka diena**: viņa šī turnīra rezultāti un kopīgie pretinieki ar Valteru.
 - **Mērķis turnīram** glabājas tikai šajā ierīcē (`localStorage`).
+- **Brīvā kārta normā** netiek skaitīta (`games.filter(isPlayed)`), jo LŠF par to nekā nesaka; `byeFlip` pārrēķina normu ar brīvo kārtu kā partiju un piezīmi rāda tikai tad, ja iznākums mainās.
+- **Labākā vieta** (`bestPlace`, `officialPlace`) ņem oficiālo vietu `rank`; ja tās nav, tabulas vietu tikai tad, ja tā nav dalīta.
+- **Turnīra puses un kārtas** (`insights.ts`): `phaseFinding` (vismaz 6 partijas katrā pusē, starpība vismaz 15 procentpunkti), `byRound` un `opponentsByHalf`. Pretinieka spēku mēra ar viņa punktiem turnīra beigās daļā no kārtām, tikai noslēgušos turnīros (visām kārtām ir rezultāts).
+
+## Malas kešs un izvietošana
+
+Lapa un datu pieprasījumi glabājas Cloudflare malas kešā 10 s. Atslēgā ir `CF_VERSION_METADATA.id` (`version_metadata` failā `wrangler.jsonc`), tāpēc pēc izvietošanas mala nedod iepriekšējās versijas lapu, kas norāda uz vairs neesošiem CSS un JS failiem. Esošos failus Cloudflare atdod pirms Worker; ja `/assets/` pieprasījums nonāk līdz Worker, faila šajā versijā nav, un atbilde ir vienkāršs `404` ar `Cache-Control: no-store`, nevis HTML kļūdas lapa.
+
+## Bez interneta
+
+`public/sw.js` tiek reģistrēts katrā apmeklējumā (`keepOfflineCopy`). Lapa (`/`) nāk no tīkla; kopija tiek saglabāta pēc katras veiksmīgas ielādes. Bez tīkla, ar `5xx` vai ja serveris neatbild 12 s (ilgāk par servera 10 s gaidīšanu uz atjaunošanu), tiek rādīta saglabātā kopija. `/assets/` faili nāk no keša (nosaukumi mainās ar katru būvējumu), pārējie pastāvīgie faili no keša ar atjaunošanu fonā; glabā ne vairāk kā 80 failus. Katrā apmeklējumā lapa nosūta service worker jau ielādēto failu sarakstu, lai saglabātos arī pirmais apmeklējums. Servera funkcijas un `/push/` netiek kešotas. Ja dati ir veci, lapa pati atjauno vienreiz: pēc ielādes, atgriežoties cilnē vai atgūstot savienojumu (turnīra laikā, ja dati vecāki par 2 min, citādi par 70 min); taimera nav.
+
+## Paziņojumi ar aizvērtu lapu
+
+Web Push (RFC 8291 `aes128gcm`, RFC 8292 VAPID ES256) ar WebCrypto. VAPID atslēgu pāri Durable Object izveido vienreiz un glabā savā SQLite (`push_meta`); `sub` ir `https://saha.kalns.eu`. Abonementi ir tabulā `push_subscription`: pieņem tikai `https` adreses pie `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com` un `*.notify.windows.com`, ar pareiza garuma atslēgām; ne vairāk kā 100 (vecākais aiziet), ne vairāk kā 30 jaunu stundā. `POST /push/subscribe` un `/push/unsubscribe` pieņem tikai no šīs vietnes (`Origin`), līdz 4 KB.
+
+Pēc katras veiksmīgas atjaunošanas `announce` nosūta katru vēl neredzētu pāri visiem abonementiem (`TTL` 1 h, `Urgency: high`); pirmā reize pēc izvietošanas tikai atceras jau publicētos pārus. Uz `400/403/404/410` abonements tiek dzēsts. Paziņojumam ir tas pats `tag` (`valters-next`) kā lapas paziņojumam; ja tieši šis pāris jau ir redzams, tas tiek aizstāts klusi, jauns pāris zvana. Ja ir vismaz viens abonements un `shouldWatch` ir patiess, Durable Object `alarm` pamostas, kad koordinators nākamreiz atļauj pārbaudi (30 s, naktī un starp turnīra dienām 10 min, kļūdu aizture paliek); citādi alarm netiek likts. Lapa atjauno abonementu katrā apmeklējumā, ja paziņojumi ir ieslēgti.
 
 ## Nākamā partija
 
@@ -58,4 +77,4 @@ Pretinieku sarakstā tie, kas sastapti vairākas reizes, tiek apvienoti pēc sal
 
 ## Pārbaudes
 
-`npm run check` palaiž parsera testus un runtime pārbaudi ar viltotu avotu. Pārlūka testi nelasa chess-results. Izvietošana ir `npm run deploy` no `main`.
+`npm run check` palaiž parsera testus un runtime pārbaudi ar viltotu avotu. Push šifrēšanu pārbauda RFC 8291 piemērs baits pa baitam. Pārlūka testi nelasa chess-results (sēklas `nextAllowedAt` ir pēc 24 h); viens tests uz brīdi aizstāj sēklu ar mierīgas dienas datiem. Izvietošana ir `npm run deploy` no `main`.

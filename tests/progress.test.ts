@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fixture } from "./helpers";
 import { parseFederationList, parsePlacing, parseSchedule, parseTournamentMeta } from "../src/lib/chess/parse";
 import { classOfName } from "../src/lib/chess/insights";
-import { currentClass, dpFor, fidePath, gameMinutes, nextClassStep, normFor, projectedPlace, roundNorm, seriesGroups, seriesKey, stageOf } from "../src/lib/chess/progress";
+import { bestPlace, byeFlip, currentClass, dpFor, fidePath, gameMinutes, nextClassStep, normFor, normWithByes, officialPlace, projectedPlace, roundNorm, seriesGroups, seriesKey, stageOf } from "../src/lib/chess/progress";
 import type { Game, Tournament } from "../src/lib/chess/types";
 
 test("ranking list: shared place, named tiebreaks, own class and every player's points", () => {
@@ -123,4 +123,33 @@ test("place with one more win, game length, series", () => {
   assert.equal(groups.length, 1);
   assert.equal(groups[0].title, "Build Your Dreams");
   assert.equal(groups[0].stages.length, 2);
+});
+
+test("a bye is left out of the norm; the other reading is shown only where it changes the outcome", () => {
+  const short = tournament("X 4.sp.kl.", [1, 1, 1, 1, 0, 1, 1]);
+  short.games[6].unplayed = "bye";
+  const norm = normFor(short)!;
+  assert.equal(norm.played, 6);
+  assert.equal(norm.met, false, "6 games: below the 7-game minimum");
+  const other = byeFlip(short, norm)!;
+  assert.equal(other.played, 7);
+  assert.equal(other.met, true, "counted as a game: 6 of 7, 5.5 needed");
+  const clear = tournament("X 4.sp.kl.", [1, 1, 1, 1, 1, 1, 0, 1]);
+  clear.games[7].unplayed = "bye";
+  assert.equal(byeFlip(clear, normFor(clear)!), null, "met either way");
+  const running = tournament("X 4.sp.kl.", [1, 1, 1, 1, 0, 1, null, null]);
+  running.games[5].unplayed = "bye";
+  assert.equal(byeFlip(running, normFor(running)!), null, "not decided yet");
+  assert.equal(normWithByes(tournament("X 4.sp.kl.", [1, 1, 1, 1, 1, 1, 1])), null, "no bye");
+});
+
+test("best place uses the official place, never the better end of a shared one", () => {
+  const shared = { from: 3, to: 10, tied: 8, points: 4, tiebreaks: [], ratingChange: null, ownClass: "", field: null };
+  const alone = { ...shared, from: 2, to: 2, tied: 1 };
+  assert.equal(officialPlace(tournament("A", [1], { rank: 4, placing: shared })), 4);
+  assert.equal(officialPlace(tournament("B", [1], { rank: null, placing: alone })), 2);
+  assert.equal(officialPlace(tournament("C", [1], { rank: null, placing: shared })), null, "3.–10. without the official place");
+  assert.equal(officialPlace(tournament("D", [1], { rank: 0, placing: null })), null);
+  assert.equal(bestPlace([tournament("A", [1], { rank: 4, placing: shared }), tournament("C", [1], { rank: null, placing: shared })]), 4);
+  assert.equal(bestPlace([tournament("C", [1], { rank: null, placing: shared })]), null);
 });

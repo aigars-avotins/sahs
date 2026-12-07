@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, CalendarDays } from "lucide-react";
 import { formatDate, formatPoints, isPlayed, rigaInstant } from "@/lib/chess/parse";
-import { currentClass, fidePath, nextClassStep, normFor, roundNorm, FIDE_MIN_GAMES } from "@/lib/chess/progress";
+import { bestPlace, currentClass, fidePath, nextClassStep, normFor, roundNorm, FIDE_MIN_GAMES } from "@/lib/chess/progress";
 import { clamp, easeOutCubic, prefersReducedMotion, range, useDrive } from "@/lib/motion";
 import type { Dossier, Tournament } from "@/lib/chess/types";
 
@@ -30,7 +30,7 @@ export function Hero({ dossier }: { dossier: Dossier }) {
   const year = dossier.today.slice(0, 4);
   const thisYear = dossier.tournaments.filter((t) => t.endDate.startsWith(year) && t.games.some((g) => g.score != null));
   const games = thisYear.flatMap((t) => t.games).filter(isPlayed).length;
-  const best = Math.min(...thisYear.map((t) => t.placing?.from ?? t.rank ?? Infinity));
+  const best = bestPlace(thisYear);
   return (
     <section className="pt-1 pb-2" aria-labelledby="hero-title">
       <p className="readout text-pine">
@@ -50,7 +50,7 @@ export function Hero({ dossier }: { dossier: Dossier }) {
       {step ? (
         <p className="mt-3 max-w-xl text-lg text-muted">
           Vajag {step.percent}% punktu vienā {step.tournamentFor} turnīrā: 8 kārtās tie ir {formatPoints(roundNorm((step.percent / 100) * 8))}{" "}
-          punkti. Vai jāuzvar turnīrā.
+          punkti, vai arī jāizcīna 1. vieta.
         </p>
       ) : null}
       <dl className="mt-5 grid grid-cols-3 gap-2">
@@ -68,7 +68,7 @@ export function Hero({ dossier }: { dossier: Dossier }) {
         </div>
         <div className="tile">
           <dt className="readout">Labākā</dt>
-          <dd className="tile-value">{Number.isFinite(best) ? `${best}.` : "—"}</dd>
+          <dd className="tile-value">{best != null ? `${best}.` : "—"}</dd>
           <dd className="tile-note">vieta {year}. gadā</dd>
         </div>
       </dl>

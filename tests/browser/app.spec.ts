@@ -1,3 +1,4 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
 
 // The page clips horizontal overflow, so scrollWidth alone cannot see content pushed off-screen.
@@ -65,4 +66,46 @@ test("unknown address shows a Latvian not-found page", async ({ page }) => {
   await page.goto("/nav-tadas-lapas");
   await expect(page.getByRole("heading", { name: "Lapa nav atrasta" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Uz sākumu" })).toBeVisible();
+});
+test("quiet day: hero sentence, official best place, newest tournament before the route, rules folded", async ({ page }) => {
+  // The dev server reads this file on every request (tests/seed-visual.ts writes it at start).
+  const file = ".cache/visual/source-v2.json";
+  const original = await readFile(file, "utf8");
+  const state = JSON.parse(original);
+  const tournament = state.snapshot.dossier.tournaments[0];
+  // Finished, with a shared 27.–32. place whose official place is 29.
+  Object.assign(tournament, { nextGame: null, awaitingPairing: false, schedule: [], rank: 29, placing: { ...tournament.placing, from: 27, to: 32, tied: 6, field: null } });
+  state.nextAllowedAt = Date.now() + 24 * 60 * 60_000;
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    await writeFile(file, JSON.stringify(state));
+    await page.setViewportSize({ width: 375, height: 900 });
+    await page.goto("/");
+    await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+    const hero = page.locator("section[aria-labelledby=hero-title]");
+    await expect(hero.getByRole("heading", { name: "Valters ceļā uz II klasi" })).toBeVisible();
+    await expect(hero).toContainText("8 kārtās tie ir 6 punkti, vai arī jāizcīna 1. vieta.");
+    await expect(hero.locator(".tile", { hasText: "Labākā" }).locator(".tile-value")).toHaveText("29.");
+    await expect(page.getByText("Nākamā partija")).toHaveCount(0);
+    const card = await page.getByRole("heading", { name: /^Rīgas turnīrs/ }).first().boundingBox();
+    const route = await page.locator("#cels").boundingBox();
+    expect(card && route && card.y < route.y, "the newest tournament comes before the season route").toBe(true);
+    const how = page.locator("details", { has: page.getByText("Kā tas rēķināts", { exact: true }) });
+    expect(await how.count()).toBeGreaterThan(0);
+    for (const details of await how.all()) await expect(details).not.toHaveAttribute("open", /.*/);
+    await how.first().locator("summary").click();
+    await expect(how.first()).toContainText("normu noapaļo līdz pusei punkta");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expectNoWideElements(page);
+    await page.screenshot({ path: "screenshots/375-quiet.png", fullPage: true });
+    await page.getByRole("button", { name: "Statistika", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Pa kārtām" })).toBeVisible();
+    await page.getByRole("button", { name: /^1\. kārta: / }).focus();
+    await expect(page.getByText(/^1\. kārta: .+ no \d+ \(\d+%\)/)).toBeVisible();
+    await expectNoWideElements(page);
+    expect(errors).toEqual([]);
+  } finally {
+    await writeFile(file, original);
+  }
 });

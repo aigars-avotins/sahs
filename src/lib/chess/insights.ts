@@ -156,11 +156,100 @@ export function halvesSplit(tournaments: Tournament[]): { first: Tally; second: 
   const first: Game[] = [];
   const second: Game[] = [];
   for (const tournament of tournaments) {
-    const rounds = tournament.roundsScheduled ?? Math.max(0, ...tournament.games.map((game) => game.round));
+    const rounds = roundCount(tournament);
     if (rounds < 2) continue;
     for (const game of tournament.games) (game.round <= Math.ceil(rounds / 2) ? first : second).push(game);
   }
   return { first: recordOf(first), second: recordOf(second) };
+}
+
+/** Rounds a tournament has: scheduled, else the last round with a game. */
+function roundCount(tournament: Tournament): number {
+  return tournament.roundsScheduled ?? Math.max(0, ...tournament.games.map((game) => game.round));
+}
+
+/** Every round has a result: opponents' points are then final, not still growing. */
+function finished(tournament: Tournament): boolean {
+  const rounds = roundCount(tournament);
+  return rounds > 0 && new Set(tournament.games.filter((game) => game.score != null).map((game) => game.round)).size >= rounds;
+}
+
+/**
+ * How strong an opponent was without ratings: their final points as a share of the rounds,
+ * 0–1. Only from finished tournaments; null when unknown.
+ */
+function opponentShare(tournament: Tournament, game: Game): number | null {
+  if (game.opponentPoints == null || !finished(tournament)) return null;
+  return game.opponentPoints / roundCount(tournament);
+}
+
+const mean = (values: number[]): number | null => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
+const percent = (share: number | null): number | null => (share == null ? null : Math.round(share * 100));
+
+export type RoundRow = {
+  round: number;
+  /** Games played over the board in this round number, across the tournaments. */
+  games: number;
+  score: number;
+  rate: number | null;
+  /** Opponents' average final points, in percent of their tournament's rounds. */
+  opponents: number | null;
+};
+
+/** Results by round number (1st round of every tournament together, and so on); byes and forfeits left out. */
+export function byRound(tournaments: Tournament[]): RoundRow[] {
+  const rows = new Map<number, { games: number; score: number; shares: number[] }>();
+  for (const tournament of tournaments) {
+    for (const game of tournament.games) {
+      if (!isPlayed(game)) continue;
+      const row = rows.get(game.round) ?? { games: 0, score: 0, shares: [] };
+      row.games += 1;
+      row.score += game.score ?? 0;
+      const share = opponentShare(tournament, game);
+      if (share != null) row.shares.push(share);
+      rows.set(game.round, row);
+    }
+  }
+  return [...rows.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([round, row]) => ({
+      round,
+      games: row.games,
+      score: row.score,
+      rate: row.games ? Math.round((row.score / row.games) * 100) : null,
+      opponents: percent(mean(row.shares)),
+    }));
+}
+
+/** Opponents' average final points (percent) in the first and second half of the tournaments. */
+export function opponentsByHalf(tournaments: Tournament[]): { first: number | null; second: number | null } {
+  const first: number[] = [];
+  const second: number[] = [];
+  for (const tournament of tournaments) {
+    const rounds = roundCount(tournament);
+    if (rounds < 2) continue;
+    for (const game of tournament.games) {
+      if (!isPlayed(game)) continue;
+      const share = opponentShare(tournament, game);
+      if (share != null) (game.round <= Math.ceil(rounds / 2) ? first : second).push(share);
+    }
+  }
+  return { first: percent(mean(first)), second: percent(mean(second)) };
+}
+
+/** Smallest gap between the halves, in percentage points, that the page calls a finding. */
+export const PHASE_GAP = 15;
+/** Fewest games per half before the halves are compared at all. */
+export const PHASE_MIN_GAMES = 6;
+
+/** The halves differ clearly: which one went better, and both rates. Null when they do not. */
+export function phaseFinding(tournaments: Tournament[]): { better: "first" | "second"; first: number; second: number } | null {
+  const halves = halvesSplit(tournaments);
+  if (halves.first.games < PHASE_MIN_GAMES || halves.second.games < PHASE_MIN_GAMES) return null;
+  const first = rateOf(halves.first) ?? 0;
+  const second = rateOf(halves.second) ?? 0;
+  if (Math.abs(second - first) < PHASE_GAP) return null;
+  return { better: second > first ? "second" : "first", first, second };
 }
 
 /** Games on the first quarter of the boards (where the leaders play) against the rest. */

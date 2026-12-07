@@ -17,17 +17,17 @@ Visi apmeklētāji izmanto vienu servera kešatmiņu. Poga **Atjaunot**, automā
 | Latvijas turnīru saraksts un līdz 6 nākamo turnīru lapas Valtera līmenim | 12 stundas (nenolasāmas lapas arī tiek atcerētas, lai tās neprasītu katrā atjaunošanā) |
 | Nākamā pretinieka kartīte (viņa šīs dienas partijas, FIDE ID) | reizi kārtā |
 | Turnīra apraksts un datumi | 24 stundas |
-| Spēlētāja turnīru meklēšana (un visa atjaunošana, ja neviens turnīrs nenotiek) | 6 stundas |
+| Spēlētāja turnīru meklēšana (un visa atjaunošana, ja neviens turnīrs nenotiek; jauns pieteikums parādās stundas laikā, divi pieprasījumi) | 1 stunda |
 | Nākotnes un vēsturisko turnīru kartītes | 7 dienas (aktīvajam turnīram pārslēdzas uz 30 sekundēm) |
 | Kartīte un visa atjaunošana pirmās 3 dienas pēc turnīra beigām (vēlu ievadīti pēdējās kārtas rezultāti) | 1 stunda |
 | Nākamā pretinieka kartīte (FIDE numuram) un viņa turnīru meklēšana | 7 dienas |
 
 - Vienlaicīgi ienākušie pieprasījumi tiek apvienoti. Avota pieprasījumi ir secīgi, ar vismaz 2 sekunžu atstarpi.
-- Nav cron vai fonā darbojošās avota aptaujas bez apmeklētājiem. Atjaunošanu sāk tikai apmeklējums; ja tā ilgst vairāk par 10 sekundēm, apmeklētājs uzreiz saņem pēdējos derīgos datus, bet ielāde turpinās fonā (Durable Object alarm to pabeidz arī pēc objekta izlikšanas) un jaunie dati ir nākamajam apmeklējumam. Paslēpta lapa un bezsaistes režīms neaptaujā serveri.
+- Nav cron. Atjaunošanu sāk apmeklējums; vienīgais izņēmums ir paziņojumi ar aizvērtu lapu: ja vismaz viens telefons tiem pieteicies un turnīrs notiek (ir nākamais pāris, gaidāma izloze vai turnīrs beidzas šodien), Durable Object alarm pamostas, kad aizture nākamreiz atļauj pārbaudi, tātad pēc tās pašas tabulas (30 s, naktī un starp turnīra dienām 10 min). Tas ir tikpat, cik atvērta lapa ar ieslēgtiem paziņojumiem; bez abonementiem vai bez turnīra alarm netiek likts. Ja atjaunošana ilgst vairāk par 10 sekundēm, apmeklētājs uzreiz saņem pēdējos derīgos datus, bet ielāde turpinās fonā (Durable Object alarm to pabeidz arī pēc objekta izlikšanas) un jaunie dati ir nākamajam apmeklējumam. Paslēpta lapa un bezsaistes režīms neaptaujā serveri.
 - Pēc pirmās kļūmes atkārtota pārbaude pēc 1 minūtes; secīgām kļūmēm — 2, 4, 8 un līdz 15 minūtēm; kamēr turnīrs notiek, parastai kļūmei ne ilgāk par 2 minūtēm (avota atteikumam aizture netiek saīsināta). Avota `Retry-After` vienmēr ir saistošs, arī ja tas ir ilgāks; atpazītai cilvēka pārbaudes lapai — 15 minūšu aizture. Sākotnējais kļūdas iemesls tiek saglabāts un parādīts arī aiztures laikā.
 - Avota atteikums (403, 429, 503, `Retry-After` vai cilvēka pārbaude) vienmēr aptur visu ielādes ciklu un nonāk aizturē, arī ja tas notiek neobligātā pieprasījumā (pretinieka kopsavilkums, dalībnieku skaits, turnīra apraksts).
 - Citas kļūdas: neatpazīts HTML un cita spēlētāja kartīte neaizstāj iepriekšējos derīgos datus. Ja salūzt viena vēsturiska turnīra lapa, tiek rādīti tās pēdējie derīgie dati vai turnīrs atzīmēts kā daļēji nolasīts, bet pārējie turnīri un notiekošais turnīrs atjaunojas. Notiekoša turnīra kartītes kļūda aptur ciklu, lai netiktu rādīts turnīrs bez partijām; izlozes lapas vai vietu tabulas kļūda ciklu neaptur (paliek iepriekšējā kopija vai kartītes dati). Izlozes un vietu lapas glabājas tikai, kamēr turnīrs notiek.
-- Drošības alarm (pabeigt lēnu atjaunošanu pēc objekta izlikšanas) tiek atcelts, kad atjaunošana pabeidzas, tāpēc tas nekļūst par atjaunošanu bez apmeklētāja.
+- Drošības alarm (pabeigt lēnu atjaunošanu pēc objekta izlikšanas) pēc atjaunošanas tiek atcelts vai, ja ir paziņojumu abonementi un turnīrs notiek, pārlikts uz nākamo atļauto pārbaudi.
 - Aizture, parsētās lapas un pēdējais derīgais kopsavilkums saglabājas pēc servera pārstartēšanas. Arī neveiksmīga pirmā ielāde saglabā aizturi.
 - Pirmā ielāde (tukša kešatmiņa) ir lēnāka un vienīgā, kurā apmeklētājs gaida, jo vēsture jānolasa ar pauzēm. Turpmāk avots tiek pieprasīts tikai novecojušajām kešatmiņas daļām.
 
@@ -66,7 +66,9 @@ Nospēlētās un gaidāmās partijas tiek skaitītas atsevišķi. Uzvaras/zaudē
 
 Manifestam un PNG ikonām ir vietējās adreses. Safari: kopīgošanas izvēlne → pievienot sākuma ekrānam.
 
-Paziņojumi ir papildiespēja aktīvai lapai, neatkarīga no automātiskās datu atjaunošanas. To piegāde aizvērtā lapā vai bloķētā telefonā nav garantēta. Servisa darbinieks pats neaptaujā chess-results un neievieš fona trafiku. Pilnam Web Push vajadzīgs atsevišķi konfigurēts abonementu/piegādes risinājums; šajā versijā tas netiek izlikts par darbojošos.
+Paziņojumi par jaunu pāri nāk arī ar aizvērtu lapu (Web Push, bez ārējiem pakalpojumiem un bibliotēkām; sk. `docs/implementacija.md`). iPhone tas strādā tikai lapai, kas pievienota sākuma ekrānam (iOS 16.4+). Piegādi nodrošina pārlūka push pakalpojums (Google, Mozilla, Apple, Microsoft), tāpēc izslēgtā vai ilgi bezsaistē esošā telefonā paziņojums var nepienākt (glabājas 1 stundu). Atvērta lapa paziņo arī pati, kā līdz šim. Servisa darbinieks pats neaptaujā chess-results.
+
+Servisa darbinieks saglabā arī pēdējo lapu ar tās datiem, tāpēc lapa atveras bez interneta; tad tā rāda, no kura brīža ir dati.
 
 ## Drošība
 
@@ -86,7 +88,7 @@ npx playwright install chromium
 npm run test:visual
 ```
 
-Node testi izmanto saglabātus HTML piemērus, kontrolētu pulksteni un viltotu avotu. Tie pārbauda parsēšanu, statistiku, datumu robežas, vienlaicīgus apmeklējumus, servera pārstartēšanu, aiztures un avota atteikumus. Pārlūka testi izmanto izolētu, iepriekš aizpildītu kešatmiņu `.cache/visual`, nevis avota lapu ielādi. Tie pārbauda 375/768/1440 px, abas tēmas, navigāciju, filtrus un ikonas. GitHub Actions palaiž šīs pārbaudes automātiski.
+Node testi izmanto saglabātus HTML piemērus, kontrolētu pulksteni un viltotu avotu. Tie pārbauda parsēšanu, statistiku, datumu robežas, vienlaicīgus apmeklējumus, servera pārstartēšanu, aiztures un avota atteikumus. Pārlūka testi izmanto izolētu, iepriekš aizpildītu kešatmiņu `.cache/visual`, nevis avota lapu ielādi. Tie pārbauda 375/768/1440 px, abas tēmas, navigāciju, filtrus, ikonas un mierīgas dienas skatu (bez notiekoša turnīra). Push šifrēšanu pārbauda RFC 8291 piemērs baits pa baitam, VAPID parakstu — pārbaude ar publisko atslēgu. GitHub Actions palaiž šīs pārbaudes automātiski.
 
 ### TanStack virtuālo moduļu kļūdas izvietošanā
 

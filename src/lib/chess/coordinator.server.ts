@@ -1,5 +1,5 @@
 import type { LoadResult } from "./types";
-import { rigaToday } from "./parse";
+import { formatStamp, rigaToday } from "./parse";
 import { isChessResultsUrl } from "./source-url";
 
 export const MINUTE = 60_000;
@@ -7,7 +7,8 @@ export const MINUTE = 60_000;
 export const ACTIVE_TTL = 30_000;
 /** First retry after a failure (doubling up to 15 min). */
 export const RETRY_BASE = MINUTE;
-export const SEARCH_TTL = 6 * 60 * MINUTE;
+/** Between tournaments: the player search (two requests) and everything due with it. A new entry shows within the hour. */
+export const SEARCH_TTL = 60 * MINUTE;
 export const HISTORY_TTL = 7 * 24 * 60 * MINUTE;
 export const META_TTL = 24 * 60 * MINUTE;
 export const REQUEST_GAP = 2_000;
@@ -77,7 +78,7 @@ function rigaHour(at: number): number {
 /**
  * How long until the next source check. A running tournament is checked every 30 s, except at
  * night or on a day without a round (a weekend event between its days); a tournament that just
- * ended is checked hourly for late results; otherwise every few hours.
+ * ended is checked hourly for late results; otherwise hourly too, for a new entry.
  */
 export function refreshInterval(dossier: Dossier, now: number): number {
   const today = dossier.today;
@@ -259,7 +260,7 @@ export class SourceCoordinator {
       const message = error instanceof Error ? error.message : "Neizdevās nolasīt avotu.";
       state.lastError = message;
       state.retryAfterUntil = error instanceof SourceError && error.retryAfter > 0 ? this.now() + error.retryAfter : undefined;
-      if (state.snapshot) state.snapshot = { ...state.snapshot, stale: true, warning: `Atjaunošana neizdevās. ${message} Rādu pēdējos derīgos datus.` };
+      if (state.snapshot) state.snapshot = { ...state.snapshot, stale: true, warning: `Atjaunošana neizdevās. ${message} Rādu datus no ${formatStamp(state.snapshot.dossier.fetchedAt)}.` };
       await this.store.write(state);
       log({ ok: false, error: message, failures: state.failures, nextInSeconds: Math.round((state.nextAllowedAt - this.now()) / 1000) });
       if (state.snapshot) return reply(state.snapshot);

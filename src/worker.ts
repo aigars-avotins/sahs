@@ -1,6 +1,7 @@
 import handler from "@tanstack/react-start/server-entry";
 export { ChessCache } from "./chess-cache";
-import { EDGE_SECONDS, edgeCacheKey } from "./lib/edge-cache";
+import { EDGE_SECONDS, edgeCacheKey, missingAsset } from "./lib/edge-cache";
+import { pushRoute, type PushEnv } from "./lib/push/routes";
 
 /**
  * Baseline security headers for the pages and server functions this Worker answers
@@ -31,9 +32,17 @@ function forBrowser(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
+/** `version_metadata` in wrangler.jsonc: changes with every deploy. Absent in local Node runs. */
+type Env = PushEnv & { CF_VERSION_METADATA?: { id?: string } };
+
 export default {
-  async fetch(request: Request, _env: unknown, ctx: ExecutionContext): Promise<Response> {
-    const key = edgeCacheKey(request);
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const missing = missingAsset(request);
+    if (missing) return withSecurityHeaders(missing);
+    // Pairing notifications for closed pages: never cached, answered by the Durable Object.
+    const push = await pushRoute(request, env);
+    if (push) return withSecurityHeaders(push);
+    const key = edgeCacheKey(request, env?.CF_VERSION_METADATA?.id ?? "");
     // Workers expose the zone cache as caches.default (not in the DOM CacheStorage type).
     const cache = key && typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
     if (cache && key) {

@@ -3,6 +3,7 @@ import {
   Bell,
   BellRing,
   ChevronDown,
+  CloudOff,
   ExternalLink,
   MapPin,
   RefreshCw,
@@ -30,12 +31,17 @@ import {
 } from "@/lib/chess/alerts";
 import { PLAYER, SPORT_CLASS } from "@/lib/chess/config";
 import { getDossier } from "@/lib/chess/dossier";
+import { keepOfflineCopy } from "@/lib/offline";
+import { disablePush, enablePush } from "@/lib/push/client";
 import { chessResultsHref } from "@/lib/chess/source-url";
 import {
   boardSplit,
+  byRound,
   classProgress,
   filterTournaments,
   halvesSplit,
+  opponentsByHalf,
+  phaseFinding,
   rateOf,
   recordOf,
   repeatOpponents,
@@ -174,7 +180,10 @@ function usePairingAlerts(dossier: Dossier | null, refreshQuiet: () => Promise<v
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof Notification === "undefined") return;
-    setEnabled(safeStorage.get(ALERT_KEY) === "1" && Notification.permission === "granted");
+    const on = safeStorage.get(ALERT_KEY) === "1" && Notification.permission === "granted";
+    setEnabled(on);
+    // Renews the closed-page subscription (a new site key, a server that lost it); quiet on failure.
+    if (on) void enablePush();
   }, []);
 
   // During a tournament the page refreshes itself so a new pairing shows up without a tap:
@@ -212,6 +221,7 @@ function usePairingAlerts(dossier: Dossier | null, refreshQuiet: () => Promise<v
       safeStorage.remove(ALERT_KEY);
       setEnabled(false);
       setNote("Paziņojumi izslēgti.");
+      void disablePush();
       return;
     }
     if (typeof Notification === "undefined") {
@@ -235,6 +245,8 @@ function usePairingAlerts(dossier: Dossier | null, refreshQuiet: () => Promise<v
     if (dossier) rememberPairings(pairingKeys(dossier));
     setEnabled(true);
     setNote("Ieslēgts. Kamēr lapa ir atvērta, telefons paziņos par jaunu pretinieku.");
+    // Without Web Push (or if the server is unreachable) the open-page notification above still works.
+    if (await enablePush()) setNote("Ieslēgts. Telefons paziņos par jaunu pretinieku arī tad, ja lapa ir aizvērta.");
   }
 
   return { enabled, note, toggle };
@@ -263,11 +275,13 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
     try {
       setResult(await getDossier());
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Neizdevās atjaunot.";
+      // The browser's own text ("Failed to fetch", "Load failed") is English and says nothing about the data.
+      console.warn("Atjaunošana neizdevās", error);
+      const reason = typeof navigator !== "undefined" && navigator.onLine === false ? "Nav interneta savienojuma." : "Serveris neatbildēja.";
       setResult((current) =>
         current.ok
-          ? { ...current, stale: true, warning: message }
-          : { ok: false, error: message },
+          ? { ...current, stale: true, warning: `${reason} Rādu datus no ${formatStamp(current.dossier.fetchedAt)}.` }
+          : { ok: false, error: `${reason} Mēģini vēlreiz.` },
       );
     }
   }, []);
@@ -282,6 +296,9 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
   }
 
   const alerts = usePairingAlerts(result.ok ? result.dossier : null, refreshQuiet);
+  useEffect(() => keepOfflineCopy(), []);
+  const offline = useOffline();
+  useCatchUp(result.ok ? result.dossier : null, refreshQuiet);
   const mainRef = useRef<HTMLElement>(null);
   useReveals(mainRef);
   const [tab, setTab] = useState<PageTab>("now");
@@ -318,11 +335,13 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
         onTab={setTab}
         dockFloating={tab === "now"}
         dockHidden={bannerInView}
+        stale={offline || result.stale}
       />
       <main ref={mainRef} className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        {result.warning ? (
-          <p className="mb-4 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-brass">
-            {result.warning}
+        {offline || result.warning ? (
+          <p role="status" className="mb-4 flex items-start gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-brass">
+            <CloudOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>{offline ? `Nav interneta savienojuma. Rādu datus no ${formatStamp(result.dossier.fetchedAt)}.` : result.warning}</span>
           </p>
         ) : null}
         {result.dossier.partialNote ? (
@@ -365,6 +384,48 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The phone says it has no connection (the page may then come from the offline copy). */
+function useOffline(): boolean {
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const update = () => setOffline(navigator.onLine === false);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return offline;
+}
+
+/**
+ * Data older than the server's own interval means this copy is behind: the page came from the
+ * offline copy, sat in a background tab, or arrived while the server was still refreshing.
+ * Ask once on load, on return to the tab and when the connection comes back; never on a timer.
+ */
+function useCatchUp(dossier: Dossier | null, refreshQuiet: () => Promise<void>) {
+  const fetchedAt = dossier?.fetchedAt;
+  const watching = dossier ? shouldWatch(dossier) : false;
+  useEffect(() => {
+    if (!fetchedAt) return;
+    const limit = watching ? 2 * 60_000 : 70 * 60_000;
+    const check = () => {
+      if (document.visibilityState !== "visible" || navigator.onLine === false) return;
+      if (Date.now() - Date.parse(fetchedAt) > limit) void refreshQuiet();
+    };
+    const first = window.setTimeout(check, 3_000);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("online", check);
+    return () => {
+      window.clearTimeout(first);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("online", check);
+    };
+  }, [fetchedAt, watching, refreshQuiet]);
+}
+
 function useNow(stepMs = 30_000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -383,6 +444,7 @@ function TopBar({
   onTab,
   dockFloating,
   dockHidden,
+  stale,
 }: {
   dossier: Dossier;
   loading: boolean;
@@ -392,6 +454,8 @@ function TopBar({
   /** On Aktuālais the dock overlays the page and appears only once the next-game card scrolls away. */
   dockFloating: boolean;
   dockHidden: boolean;
+  /** The last refresh failed or there is no connection: the age label says so. */
+  stale: boolean;
 }) {
   const [dark, setDark] = useState(false);
   const [compact, setCompact] = useState(false);
@@ -486,13 +550,14 @@ function TopBar({
               <p
                 className="self-end whitespace-nowrap text-right text-xs leading-none text-muted"
                 suppressHydrationWarning
-                title={stamped ? `Atjaunots ${stamped}` : undefined}
+                title={stamped ? `${stale ? "Dati no" : "Atjaunots"} ${stamped}` : undefined}
               >
                 {loading ? (
                   "Notiek"
                 ) : (
                   <>
-                    <span className="hidden sm:inline">Atjaunots </span>
+                    {stale ? <CloudOff className="mr-1 inline size-3.5 align-[-2px]" aria-label="Dati var būt novecojuši" /> : null}
+                    <span className="hidden sm:inline">{stale ? "Dati " : "Atjaunots "}</span>
                     {fresh}
                   </>
                 )}
@@ -566,7 +631,9 @@ function Overview({ alerts, dossier, withAlerts }: { alerts: AlertState; dossier
       <details className="w-full">
         <summary className="cursor-pointer text-sm text-muted">Kā darbojas paziņojumi</summary>
         <p className="mt-1 max-w-xl text-sm text-muted">
-          Ja ieslēgsi paziņojumus, telefons paziņos, kad chess-results publicēs nākamo pretinieku. Lapa jātur atvērta.
+          Ja ieslēgsi paziņojumus, telefons paziņos, kad chess-results publicēs nākamo pretinieku, arī tad, ja lapa ir
+          aizvērta. Turnīra laikā serveris to pārbauda pats: dienā ik pēc 30 sekundēm, naktī un starp turnīra dienām ik
+          pēc 10 minūtēm. iPhone tas strādā tikai tad, ja lapa pievienota sākuma ekrānam; citādi lapa jātur atvērta.
         </p>
       </details>
     </section>
@@ -587,12 +654,7 @@ function CurrentView({
   return (
     <div className="grid grid-cols-1 gap-4">
       <h2 className="sr-only">Aktuālais</h2>
-      {live.length === 0 ? (
-        <>
-          <Hero dossier={dossier} />
-          <Journey dossier={dossier} />
-        </>
-      ) : null}
+      {live.length === 0 ? <Hero dossier={dossier} /> : null}
       <NextGames dossier={dossier} alerts={alerts} onBannerVisible={onBannerVisible} />
       {shown.length === 0 ? (
         <Empty>Turnīru vēl nav.</Empty>
@@ -609,6 +671,8 @@ function CurrentView({
           />
         ))
       )}
+      {/* After the newest results, not before them: on a phone the route is several screens of scrolling. */}
+      {live.length === 0 ? <Journey dossier={dossier} /> : null}
       <UpcomingList dossier={dossier} />
       {live.length === 0 ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -953,6 +1017,7 @@ function StatsView({ dossier }: { dossier: Dossier }) {
         <Empty>Šajā atlasē vēl nav partiju ar rezultātu.</Empty>
       ) : (
         <>
+          <PhaseHeadline tournaments={scoped.tournaments} />
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)]">
             <StatCard label="Punkti no iespējamajiem">
               <p className="mt-1 font-display text-6xl leading-none text-pine tabular-nums">{rate == null ? "—" : `${rate}%`}</p>
@@ -985,6 +1050,7 @@ function StatsView({ dossier }: { dossier: Dossier }) {
             </StatCard>
           </div>
 
+          <RoundChart tournaments={scoped.tournaments} />
           <ResultStrip rows={rows} />
           <TournamentRows tournaments={scoped.tournaments} />
           <div className="grid gap-3 lg:grid-cols-2">
@@ -1219,6 +1285,131 @@ function PhaseCard({ tournaments }: { tournaments: Tournament[] }) {
         { label: "Pārējie galdi", tally: boards.rest },
       ]}
     />
+  );
+}
+
+/** Statistika's opening line: said only when the two halves of the tournaments clearly differ. */
+function PhaseHeadline({ tournaments }: { tournaments: Tournament[] }) {
+  const finding = phaseFinding(tournaments);
+  if (!finding) return null;
+  const later = finding.better === "second";
+  const [high, low] = later ? [finding.second, finding.first] : [finding.first, finding.second];
+  return (
+    <p className="max-w-3xl font-display text-2xl leading-tight sm:text-3xl">
+      Turnīra {later ? "otrajā" : "pirmajā"} pusē Valters gūst vairāk punktu: <span className="text-pine">{high}%</span> pret {low}%{" "}
+      {later ? "pirmajā" : "otrajā"}.
+    </p>
+  );
+}
+
+/** Opponents' strength by half, and whether it explains the difference (only when it clearly could). */
+function opponentNote(tournaments: Tournament[]): string {
+  const opponents = opponentsByHalf(tournaments);
+  if (opponents.first == null || opponents.second == null) return "";
+  const base = `Pretinieku punkti turnīra beigās: pirmajā pusē vidēji ${opponents.first}%, otrajā ${opponents.second}%.`;
+  const finding = phaseFinding(tournaments);
+  if (!finding) return base;
+  // Positive: the opponents in the better half were stronger, so they do not explain it.
+  const tougher = finding.better === "second" ? opponents.second - opponents.first : opponents.first - opponents.second;
+  const half = finding.better === "second" ? "Otrajā" : "Pirmajā";
+  if (tougher >= 0) return `${base} ${half} pusē pretinieki nebija vājāki.`;
+  if (tougher <= -5) return `${base} ${half} pusē pretinieki bija vājāki, un tas daļēji izskaidro atšķirību.`;
+  return base;
+}
+
+/** Results by round number across the tournaments in the filter: the evidence under the headline. */
+function RoundChart({ tournaments }: { tournaments: Tournament[] }) {
+  const [active, setActive] = useState<number | null>(null);
+  const rows = byRound(tournaments);
+  if (rows.length < 2) return null;
+  const row = rows.find((item) => item.round === active) ?? null;
+  const few = (games: number) => games < 3;
+  const detail = row
+    ? `${row.round}. kārta: ${formatPoints(row.score)} no ${row.games} (${row.rate}%)` +
+      (row.opponents != null ? ` · pretinieku punkti turnīra beigās vidēji ${row.opponents}%` : "") +
+      (few(row.games) ? " · maz partiju" : "") +
+      "."
+    : opponentNote(tournaments);
+  return (
+    <section className="rounded-[28px] border border-line bg-surface p-4">
+      <h3 className="text-xl">Pa kārtām</h3>
+      <p className="mt-1 text-sm text-muted">
+        Punktu procents katrā kārtā: visu turnīru 1. kārtas kopā un tā tālāk, tikai nospēlētās partijas. Pieskaries stabiņam.
+      </p>
+      <div className="mt-4 grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-2" onPointerLeave={(event) => event.pointerType === "mouse" && setActive(null)}>
+        <div className="relative h-36 text-right text-[11px] text-muted tabular-nums" aria-hidden>
+          <span className="absolute top-0 right-0 -translate-y-1/2">100%</span>
+          <span className="absolute top-1/2 right-0 -translate-y-1/2">50%</span>
+          <span className="absolute right-0 bottom-0 translate-y-1/2">0</span>
+        </div>
+        <div className="relative h-36">
+          <div className="absolute inset-x-0 top-0 border-t border-line" aria-hidden />
+          <div className="absolute inset-x-0 top-1/2 border-t border-line" aria-hidden />
+          <div className="absolute inset-x-0 bottom-0 border-t border-line" aria-hidden />
+          <ol className="relative flex h-full items-end">
+            {rows.map((item) => (
+              <li key={item.round} className="flex h-full min-w-0 flex-1">
+                <button
+                  type="button"
+                  aria-label={`${item.round}. kārta: ${formatPoints(item.score)} no ${item.games}, ${item.rate}%`}
+                  onPointerEnter={(event) => event.pointerType === "mouse" && setActive(item.round)}
+                  onFocus={() => setActive(item.round)}
+                  onClick={() => setActive(item.round)}
+                  className="flex h-full w-full items-end justify-center px-0.5"
+                >
+                  <span
+                    className={
+                      "block w-full max-w-6 rounded-t-[4px] bg-chart transition-[filter] motion-reduce:transition-none " +
+                      (few(item.games) ? "opacity-45 " : "") +
+                      (active === item.round ? "brightness-125" : "")
+                    }
+                    style={{ height: `${Math.max(item.rate ?? 0, 1)}%` }}
+                  />
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <span aria-hidden />
+        <ol className="mt-1.5 flex text-center text-xs text-muted tabular-nums" aria-hidden>
+          {rows.map((item) => (
+            <li key={item.round} className="min-w-0 flex-1">
+              {item.round}.
+            </li>
+          ))}
+        </ol>
+      </div>
+      <p className="mt-3 min-h-10 text-sm" aria-live="polite">
+        {detail}
+      </p>
+      <details className="mt-1">
+        <summary className="cursor-pointer text-sm text-muted">Skaitļi tabulā</summary>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[18rem] text-sm tabular-nums">
+            <thead className="text-left text-muted">
+              <tr>
+                <th className="py-1 pr-3 font-normal">Kārta</th>
+                <th className="py-1 pr-3 font-normal">Punkti</th>
+                <th className="py-1 pr-3 font-normal">%</th>
+                <th className="py-1 font-normal">Pretinieku punkti</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((item) => (
+                <tr key={item.round} className="border-t border-line">
+                  <td className="py-1 pr-3">{item.round}.</td>
+                  <td className="py-1 pr-3">
+                    {formatPoints(item.score)} no {item.games}
+                  </td>
+                  <td className="py-1 pr-3">{item.rate}%</td>
+                  <td className="py-1">{item.opponents != null ? `${item.opponents}%` : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
   );
 }
 
