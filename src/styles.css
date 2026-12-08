@@ -168,30 +168,31 @@ html[data-theme="dark"] .card {
     padding: 1.6rem 1.4rem;
   }
 }
-/* Calendar: days of a tournament Valters is entered in. A green tint, distinct from the card in
-   both themes (the plain deep-ground colour vanished on the dark card). */
+/* Calendar: Valters's tournament days are the strongest mark (filled), today is an outline. The
+   same in both themes, so the tournaments never look weaker than today. */
 .cal-entered {
-  background: #b2d3c1;
-  box-shadow: inset 0 0 0 1px rgb(30 74 56 / 0.3);
-  color: var(--color-ink);
-}
-.cal-entered-dot {
-  background: var(--color-pine);
-}
-.cal-today {
   background: var(--color-pine);
   color: #fff;
 }
-html[data-theme="dark"] .cal-today {
+.cal-today {
+  box-shadow: inset 0 0 0 2px var(--color-pine);
+  color: var(--color-pine);
+}
+.cal-entered.cal-today {
+  box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-pine);
+  color: #fff;
+}
+html[data-theme="dark"] .cal-entered {
   background: #8fceb0;
   color: #0f1a15;
 }
-html[data-theme="dark"] .cal-entered {
-  background: #2f5c48;
-  color: #f2f6f4;
+html[data-theme="dark"] .cal-today {
+  box-shadow: inset 0 0 0 2px #8fceb0;
+  color: #8fceb0;
 }
-html[data-theme="dark"] .cal-entered-dot {
-  background: #8fceb0;
+html[data-theme="dark"] .cal-entered.cal-today {
+  box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px #8fceb0;
+  color: #0f1a15;
 }
 .panel-title {
   font-size: 1.75rem;

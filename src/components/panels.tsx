@@ -192,13 +192,11 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
                 {cells.slice(row * 7, row * 7 + 7).map((cell) => {
                   const mark = marks.get(cell.iso);
                   const today = cell.iso === dossier.today;
-                  const look = today
-                    ? "cal-today font-semibold"
-                    : mark?.kind === "entered"
-                      ? "cal-entered font-semibold"
-                      : cell.out
-                        ? "text-muted/60"
-                        : "";
+                  const look = [
+                    mark?.kind === "entered" ? "cal-entered font-semibold" : "",
+                    today ? "cal-today font-semibold" : "",
+                    !today && mark?.kind !== "entered" && cell.out ? "text-muted/60" : "",
+                  ].join(" ");
                   const label = [today ? "šodien" : "", ...(mark?.names ?? [])].filter(Boolean).join(" · ");
                   const chosen = picked === cell.iso;
                   return (
@@ -211,9 +209,7 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
                         className={"relative mx-auto grid size-10 place-items-center rounded-[12px] text-[15px] " + look + (chosen ? " ring-2 ring-pine ring-offset-1 ring-offset-surface" : "")}
                       >
                         {cell.day}
-                        {mark && !today ? (
-                          <span aria-hidden className={"absolute bottom-1 size-1.5 rounded-full " + (mark.kind === "entered" ? "cal-entered-dot" : "bg-muted")} />
-                        ) : null}
+                        {mark && mark.kind === "open" ? <span aria-hidden className="absolute bottom-1 size-1.5 rounded-full bg-muted" /> : null}
                         {label ? <span className="sr-only">, {label}</span> : null}
                       </button>
                     </td>
@@ -256,7 +252,7 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
         </button>
       ) : null}
       {monthList.length ? (
-        <section aria-labelledby="month-list" className="card order-1 mt-4 px-4 py-3 lg:order-2">
+        <section aria-labelledby="month-list" className="card order-1 px-4 py-3 lg:order-2 lg:mt-4">
           <h3 id="month-list" className="text-base">
             {shift === 0 ? "Šajā mēnesī" : title}
           </h3>
@@ -269,11 +265,12 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
                   className="flex w-full min-w-0 items-baseline gap-3 rounded-lg py-1.5 text-left text-sm"
                 >
                   <span className="w-7 shrink-0 text-right font-semibold tabular-nums">{Number(item.date.slice(8, 10))}.</span>
-                  <span className={"min-w-0 flex-1 line-clamp-2 " + (item.entered ? "font-medium" : "text-muted")}>
-                    {compactTournamentName(item.name)}
-                    {item.tag ? <span className="ml-1.5 whitespace-nowrap rounded-full border border-line px-1.5 py-px text-xs font-normal text-muted">{item.tag}</span> : null}
+                  <span className={"min-w-0 flex-1 line-clamp-2 " + (item.entered ? "font-medium" : "text-muted")}>{compactTournamentName(item.name)}</span>
+                  {/* Right column: who plays and the class, so a long name never pushes the tag out of sight. */}
+                  <span className="grid shrink-0 justify-items-end gap-1">
+                    {item.entered ? <span className="rounded-full bg-pine px-2 py-0.5 text-xs font-medium text-white">Valters</span> : null}
+                    {item.tag ? <span className="whitespace-nowrap rounded-full border border-line px-1.5 py-px text-xs text-muted">{item.tag}</span> : null}
                   </span>
-                  {item.entered ? <span className="shrink-0 rounded-full bg-pine px-2 py-0.5 text-[11px] font-medium text-white">Valters</span> : null}
                 </button>
               </li>
             ))}
@@ -347,7 +344,19 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
         <h3 id="season-bars" className="text-base">
           Turnīrs pēc turnīra
         </h3>
-        <p className="mt-0.5 text-sm text-muted">Punkti no kārtu skaita katrā turnīrā, vecākais kreisajā pusē. Tumšie stabiņi — izpildīta klases norma, līnija — 75%. Izvēlies stabiņu.</p>
+        <p className="mt-0.5 text-sm text-muted">Punkti no kārtu skaita katrā turnīrā, vecākais kreisajā pusē. Izvēlies stabiņu.</p>
+        {/* Swatches, not "dark/light": in the dark theme the met bars are the light ones. */}
+        <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="bg-chart size-2.5 rounded-[3px]" aria-hidden /> norma izpildīta
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="bg-chart-soft size-2.5 rounded-[3px]" aria-hidden /> nav
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 border-t border-dashed border-muted" aria-hidden /> 75%
+          </span>
+        </p>
         <div className="relative mt-4 h-32">
           <div aria-hidden className="absolute inset-x-0 top-1/4 border-t border-dashed border-line" />
           <span aria-hidden className="absolute right-0 bg-surface pl-1 text-[11px] text-muted" style={{ top: "calc(25% - 0.6rem)" }}>

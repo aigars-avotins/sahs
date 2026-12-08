@@ -808,6 +808,10 @@ function CurrentView({
         ) : null}
         {/* One line each; every tournament and the rules behind them are on Statistika. */}
         {live.length === 0 ? <ProgressLines dossier={dossier} onOpen={onOpenStats} /> : null}
+        {/* From xl the main column is the shortest: copy and the notification note close it. */}
+        <div className="hidden xl:block">
+          <Overview dossier={dossier} />
+        </div>
       </section>
       <section aria-labelledby="panel-season" className="panel order-3 grid min-w-0 content-start gap-4 lg:col-start-1 lg:row-start-2 xl:col-start-3 xl:row-start-1">
         <h2 id="panel-season" className="panel-title mb-0">
@@ -823,7 +827,7 @@ function CurrentView({
       </section>
     </div>
     {/* Copy and the notification note belong to the whole page, not to the season: under the panels. */}
-    <div className="mt-4 px-1">
+    <div className="mt-4 px-1 xl:hidden">
       <Overview dossier={dossier} />
     </div>
     </>
