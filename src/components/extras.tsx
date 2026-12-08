@@ -298,6 +298,21 @@ function icsFor(row: Upcoming): string {
     .join("\r\n");
 }
 
+/** An entered tournament in the shape the calendar file needs. */
+function enteredAsRow(tournament: Tournament): Upcoming {
+  return {
+    id: tournament.id,
+    name: shortTournamentName(tournament.name),
+    startDate: tournament.startDate || tournament.endDate,
+    endDate: tournament.endDate,
+    url: chessResultsHref(tournament.playerUrl || tournament.url),
+    location: tournament.location,
+    timeControl: tournament.timeControl,
+    rounds: tournament.roundsScheduled,
+    fideRated: false,
+  };
+}
+
 function downloadIcs(row: Upcoming) {
   const blob = new Blob([icsFor(row)], { type: "text/calendar" });
   const link = document.createElement("a");
@@ -333,9 +348,14 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
                 </span>
                 {tournament.roundsScheduled ? ` · ${tournament.roundsScheduled} kārtas` : ""}
               </span>
-              <a className="inline-flex h-9 items-center gap-1 font-medium text-pine" href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
-                chess-results <ExternalLink className="size-3.5" aria-hidden />
-              </a>
+              <span className="mt-1 flex flex-wrap gap-x-4">
+                <a className="inline-flex h-9 items-center gap-1 font-medium text-pine" href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
+                  chess-results <ExternalLink className="size-3.5" aria-hidden />
+                </a>
+                <button type="button" className="inline-flex h-9 items-center gap-1 font-medium text-pine" onClick={() => downloadIcs(enteredAsRow(tournament))}>
+                  <CalendarPlus className="size-4" aria-hidden /> Kalendārā
+                </button>
+              </span>
             </li>
           ) : row ? (
             <li key={row.id} className="text-sm">

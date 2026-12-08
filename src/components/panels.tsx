@@ -21,7 +21,7 @@ function daysBetween(from: string, to: string): number {
 function inDays(days: number): string {
   if (days <= 0) return "šodien";
   if (days === 1) return "rīt";
-  return `pēc ${days} d`;
+  return `pēc ${days} ${days % 10 === 1 && days % 100 !== 11 ? "dienas" : "dienām"}`;
 }
 
 /** Every day from start to end (inclusive), as ISO dates. */
@@ -69,9 +69,11 @@ export function NextCard({ dossier }: { dossier: Dossier }) {
           <>
             <p className="font-display text-3xl leading-tight tabular-nums sm:text-4xl">{inDays(daysBetween(dossier.today, date))}</p>
             <p className="mt-1 text-sm text-muted">
-              {WEEKDAY_NAMES[day.getUTCDay()]}, {day.getUTCDate()}. {MONTHS[day.getUTCMonth()]}
-              {first ? ` · 1. kārta ${first.time}` : ""}
-              {next.roundsScheduled ? ` · ${next.roundsScheduled} kārtas` : ""}
+              <span className="whitespace-nowrap">
+                {WEEKDAY_NAMES[day.getUTCDay()]}, {day.getUTCDate()}. {MONTHS[day.getUTCMonth()]}
+              </span>
+              {first ? <span className="whitespace-nowrap">{` · 1. kārta ${first.time}`}</span> : null}
+              {next.roundsScheduled ? <span className="whitespace-nowrap">{` · ${next.roundsScheduled} kārtas`}</span> : null}
             </p>
             <p className="mt-0.5 line-clamp-2 text-sm leading-snug">{tidy(next.name)}</p>
           </>
@@ -117,6 +119,14 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
     return { iso: d.toISOString().slice(0, 10), day: d.getUTCDate(), out: d.getUTCMonth() !== month };
   });
   const title = `${MONTHS[month][0].toUpperCase()}${MONTHS[month].slice(1)} ${year}`;
+  // The shown month as a list: every tournament that starts in it, his own marked.
+  const prefix = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const monthList = [
+    ...dossier.tournaments.map((t) => ({ id: t.id, date: t.startDate || t.endDate, name: t.name, entered: true })),
+    ...dossier.upcoming.map((row) => ({ id: row.id, date: row.startDate, name: row.name, entered: false })),
+  ]
+    .filter((item) => item.date.startsWith(prefix))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.entered ? -1 : 1));
   return (
     <div>
       <div className="mt-6 mb-3 flex items-center justify-between px-1">
@@ -207,6 +217,28 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
           <span className="size-1.5 rounded-full bg-muted/60" aria-hidden /> cits atvērts turnīrs
         </span>
       </p>
+      {monthList.length ? (
+        <section aria-labelledby="month-list" className="card mt-4 px-4 py-3">
+          <h3 id="month-list" className="text-base">
+            Šajā mēnesī
+          </h3>
+          <ul className="mt-1 grid">
+            {monthList.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => setPicked(item.date)}
+                  className="flex w-full min-w-0 items-baseline gap-3 rounded-lg py-1.5 text-left text-sm"
+                >
+                  <span className="w-7 shrink-0 text-right font-semibold tabular-nums">{Number(item.date.slice(8, 10))}.</span>
+                  <span className={"min-w-0 flex-1 line-clamp-2 " + (item.entered ? "font-medium" : "text-muted")}>{tidy(item.name)}</span>
+                  {item.entered ? <span className="shrink-0 rounded-full bg-pine px-2 py-0.5 text-[11px] font-medium text-white">Valters</span> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

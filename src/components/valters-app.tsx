@@ -73,6 +73,7 @@ import {
   isoDate,
   personName,
   rigaInstant,
+  shortTournamentName,
 } from "@/lib/chess/parse";
 import { paceOf, scopedDossier, scoreRate } from "@/lib/chess/stats";
 import { safeStorage } from "@/lib/storage";
@@ -750,8 +751,8 @@ function CurrentView({
         {latest ? (
           <button type="button" onClick={onOpenNear} className="card flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left">
             <span className="min-w-0 flex-1">
-              <span className="block text-sm text-muted">Pēdējais turnīrs · {formatDate(latest.endDate)}</span>
-              <span className="block truncate font-medium">{displayTournamentName(latest.name, latest.endDate)}</span>
+              <span className="block text-sm whitespace-nowrap text-muted">Pēdējais turnīrs · {formatDate(latest.endDate)}</span>
+              <span className="line-clamp-2 font-medium">{shortTournamentName(latest.name)}</span>
             </span>
             <span className="shrink-0 text-right tabular-nums">
               <span className="block text-lg font-semibold">
