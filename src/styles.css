@@ -221,12 +221,9 @@ html[data-theme="dark"] .serif-word {
   letter-spacing: -0.03em;
 }
 
-/* Small instrument readouts: mono, tracked out, tabular. */
+/* Small labels: plain sans, a step smaller and quieter than the text. */
 .readout {
-  font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  font-size: 0.6875rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   color: var(--color-muted);
 }
@@ -237,31 +234,6 @@ html[data-theme="dark"] .readout.text-pine {
   color: #8fceb0;
 }
 
-.tile {
-  border-radius: 20px;
-  background: var(--color-surface);
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 12px 28px -22px rgb(30 74 56 / 0.45);
-  padding: 0.75rem 0.85rem;
-  min-width: 0;
-}
-html[data-theme="dark"] .tile {
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 12px 28px -22px rgb(0 0 0 / 0.8);
-}
-.tile-value {
-  margin-top: 0.35rem;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(1.3rem, 5.2vw, 2rem);
-  line-height: 1;
-  white-space: nowrap;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.tile-note {
-  margin-top: 0.25rem;
-  font-size: 0.75rem;
-  color: var(--color-muted);
-}
 
 .pill {
   display: inline-flex;

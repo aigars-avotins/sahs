@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { formatDate, isPlayed } from "@/lib/chess/parse";
+import { formatDate, formatPoints, isPlayed } from "@/lib/chess/parse";
+import { bestPlace } from "@/lib/chess/progress";
 import { scoreRate } from "@/lib/chess/stats";
 import type { Dossier, Tournament } from "@/lib/chess/types";
 
@@ -43,53 +44,25 @@ function enteredAhead(dossier: Dossier): Tournament[] {
     .sort((a, b) => ((a.startDate || a.endDate) < (b.startDate || b.endDate) ? -1 : 1));
 }
 
-/** An analog clock with the current time; drawn only in the browser (the server's time would be wrong). */
-function Clock() {
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    setNow(new Date());
-    const id = window.setInterval(() => setNow(new Date()), 30_000);
-    return () => window.clearInterval(id);
-  }, []);
-  const ticks = useMemo(
-    () =>
-      Array.from({ length: 60 }, (_, i) => {
-        const a = (i * Math.PI) / 30;
-        const major = i % 5 === 0;
-        const r1 = major ? 46 : 49;
-        return { x1: 60 + r1 * Math.sin(a), y1: 60 - r1 * Math.cos(a), x2: 60 + 52 * Math.sin(a), y2: 60 - 52 * Math.cos(a), major };
-      }),
-    [],
-  );
-  const hour = now ? (now.getHours() % 12) * 30 + now.getMinutes() / 2 : 0;
-  const minute = now ? now.getMinutes() * 6 : 0;
-  return (
-    <svg viewBox="0 0 120 120" className="block h-auto w-full" aria-hidden>
-      <g stroke="currentColor" strokeLinecap="round">
-        {ticks.map(({ major, ...line }, i) => (
-          <line key={i} {...line} strokeWidth={major ? 1.6 : 0.6} opacity={major ? 0.9 : 0.35} />
-        ))}
-      </g>
-      {now ? (
-        <>
-          <line x1="60" y1="60" x2="60" y2="28" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" transform={`rotate(${hour} 60 60)`} />
-          <line x1="60" y1="60" x2="60" y2="17" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" transform={`rotate(${minute} 60 60)`} />
-        </>
-      ) : null}
-      <circle cx="60" cy="60" r="4" className="fill-pine" />
-    </svg>
-  );
-}
+const MONTHS_SHORT = ["janv.", "febr.", "marts", "apr.", "maijs", "jūn.", "jūl.", "aug.", "sept.", "okt.", "nov.", "dec."];
 
+/**
+ * The next tournament he is entered in: a calendar-page tile with its date, how far away it is,
+ * the weekday and, once chess-results publishes the timetable, when round 1 starts.
+ */
 function NextCard({ dossier }: { dossier: Dossier }) {
   const next = enteredAhead(dossier)[0];
   const date = next ? next.startDate || next.endDate : "";
   const day = date ? new Date(`${date}T12:00:00Z`) : null;
+  const first = next?.schedule.find((row) => row.round === 1 && row.time);
   return (
-    <div className="card grid grid-cols-[88px_minmax(0,1fr)] items-center gap-4 p-4 sm:grid-cols-[120px_minmax(0,1fr)] sm:p-5">
-      <div className="text-ink">
-        <Clock />
+    <div className={"card grid items-center gap-4 p-4 sm:p-5 " + (day ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-1")}>
+      {day ? (
+      <div className="grid w-20 overflow-hidden rounded-2xl text-center shadow-[0_8px_20px_-14px_rgb(30_74_56/0.6)] sm:w-24" aria-hidden>
+        <span className="bg-pine py-1 text-xs font-medium tracking-wide text-white uppercase">{MONTHS_SHORT[day.getUTCMonth()]}</span>
+        <span className="bg-surface py-2 font-display text-4xl leading-none tabular-nums ring-1 ring-line ring-inset sm:text-5xl">{day.getUTCDate()}</span>
       </div>
+      ) : null}
       <div className="min-w-0">
         <p className="text-sm text-muted">Nākamais turnīrs</p>
         {next && day ? (
@@ -97,8 +70,10 @@ function NextCard({ dossier }: { dossier: Dossier }) {
             <p className="font-display text-3xl leading-tight tabular-nums sm:text-4xl">{inDays(daysBetween(dossier.today, date))}</p>
             <p className="mt-1 text-sm text-muted">
               {WEEKDAY_NAMES[day.getUTCDay()]}, {day.getUTCDate()}. {MONTHS[day.getUTCMonth()]}
+              {first ? ` · 1. kārta ${first.time}` : ""}
+              {next.roundsScheduled ? ` · ${next.roundsScheduled} kārtas` : ""}
             </p>
-            <p className="mt-0.5 text-sm leading-snug">{tidy(next.name)}</p>
+            <p className="mt-0.5 line-clamp-2 text-sm leading-snug">{tidy(next.name)}</p>
           </>
         ) : (
           <p className="mt-1 text-lg">Nav pieteikts</p>
@@ -147,7 +122,12 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
         <p className="text-muted" aria-live="polite">
           {title}
         </p>
-        <div className="flex gap-1">
+        <div className="flex items-center gap-1">
+          {shift !== 0 ? (
+            <button type="button" onClick={() => setShift(0)} className="mr-1 h-8 rounded-full px-3 text-sm font-medium text-pine">
+              Šodien
+            </button>
+          ) : null}
           <button type="button" onClick={() => setShift((v) => v - 1)} aria-label="Iepriekšējais mēnesis" className="inline-flex size-9 items-center justify-center rounded-full">
             <ChevronLeft className="size-5" aria-hidden />
           </button>
@@ -223,54 +203,88 @@ export function CalendarPanel({ dossier }: { dossier: Dossier }) {
   );
 }
 
-/** The season at a glance: score, best place and form, over every tournament with results. */
+/**
+ * The season: the score over every tournament with results, and the tournaments one after another
+ * as bars (points as a share of the rounds), so the progress through the season is visible.
+ */
 export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
-  const tournaments = dossier.tournaments.filter((t) => t.games.some((g) => g.score != null));
-  const ordered = [...tournaments]
-    .sort((a, b) => ((a.startDate || a.endDate) < (b.startDate || b.endDate) ? -1 : 1))
-    .flatMap((t) => t.games.filter((g) => g.score != null).sort((a, b) => a.round - b.round));
-  const played = ordered.filter(isPlayed);
-  const rate = scoreRate(ordered);
-  const recent = played.slice(-10);
-  const recentRate = scoreRate(recent);
+  const [active, setActive] = useState<string | null>(null);
+  const tournaments = dossier.tournaments
+    .filter((t) => t.games.some((g) => g.score != null) && t.points != null)
+    .sort((a, b) => ((a.startDate || a.endDate) < (b.startDate || b.endDate) ? -1 : 1));
+  const games = tournaments.flatMap((t) => t.games);
+  const played = games.filter(isPlayed);
+  const rate = scoreRate(games);
   const wins = played.filter((g) => (g.score ?? 0) >= 1).length;
   const draws = played.filter((g) => g.score === 0.5).length;
-  const best = [...tournaments]
-    .filter((t) => t.rank != null && t.rank > 0)
-    .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0) || (b.fieldSize ?? 0) - (a.fieldSize ?? 0))[0];
+  const best = bestPlace(tournaments);
   if (!played.length) return <p className="text-sm text-muted">Partiju ar rezultātu vēl nav.</p>;
+  // A tournament still going on counts only the rounds with a result, not the ones still to come.
+  const bars = tournaments.map((t) => {
+    const ongoing = Boolean(t.nextGame) || t.awaitingPairing || t.endDate >= dossier.today;
+    const rounds = ongoing ? t.games.filter((g) => g.score != null).length : (t.roundsScheduled ?? t.games.length);
+    const share = rounds > 0 ? Math.round(((t.points ?? 0) / rounds) * 100) : 0;
+    return { t, rounds, share, ongoing };
+  });
+  const picked = bars.find((bar) => bar.t.id === active) ?? bars.at(-1);
   return (
     <div className="grid gap-3">
       <div className="card px-5 py-4">
         <p className="text-sm text-muted">Punkti no iespējamajiem</p>
         <p className="mt-1 font-display text-5xl leading-none tabular-nums">{rate == null ? "—" : `${rate}%`}</p>
         <p className="mt-2 text-sm text-muted">
-          {tournaments.length} turnīri · {played.length} partijas · {wins}–{draws}–{played.length - wins - draws}
+          {tournaments.length} {tournaments.length % 10 === 1 && tournaments.length % 100 !== 11 ? "turnīrs" : "turnīri"} · {played.length} partijas ·{" "}
+          {wins}–{draws}–{played.length - wins - draws}
+          {best != null ? ` · labākā vieta ${best}.` : ""}
         </p>
       </div>
-      <div className="card px-5 py-4">
-        <p className="text-sm text-muted">Labākā vieta</p>
-        {best ? (
-          <>
-            <p className="mt-1 font-display text-5xl leading-none tabular-nums">
-              {best.rank}.{best.fieldSize ? <span className="font-sans text-lg text-muted"> no {best.fieldSize}</span> : null}
-            </p>
-            <p className="mt-2 text-sm text-muted">
-              {tidy(best.name)}
-              {best.endDate ? ` · ${formatDate(best.endDate)}` : ""}
-            </p>
-          </>
-        ) : (
-          <p className="mt-2 text-sm text-muted">Vietas vēl nav publicētas.</p>
-        )}
-      </div>
-      <div className="card px-5 py-4">
-        <p className="text-sm text-muted">Forma</p>
-        <p className="mt-1 font-display text-4xl leading-none tabular-nums">{recentRate == null ? "—" : `${recentRate}%`}</p>
-        <p className="mt-2 text-sm text-muted">
-          pēdējās {recent.length} partijās{rate != null && recentRate != null ? ` (kopā ${rate}%)` : ""}
-        </p>
-      </div>
+      <section className="card px-5 py-4" aria-labelledby="season-bars">
+        <h3 id="season-bars" className="text-base">
+          Turnīrs pēc turnīra
+        </h3>
+        <p className="mt-0.5 text-sm text-muted">Punkti no kārtu skaita katrā turnīrā, vecākais kreisajā pusē. Pieskaries stabiņam.</p>
+        <div className="relative mt-4 h-32">
+          <div aria-hidden className="absolute inset-x-0 top-1/4 border-t border-dashed border-line" />
+          <span aria-hidden className="absolute right-0 bg-surface pl-1 text-[11px] text-muted" style={{ top: "calc(25% - 0.6rem)" }}>
+            75%
+          </span>
+          <div className="relative flex h-full items-end gap-1.5">
+            {bars.map((bar) => {
+              const on = picked?.t.id === bar.t.id;
+              return (
+                <button
+                  key={bar.t.id}
+                  type="button"
+                  aria-pressed={on}
+                  aria-label={`${tidy(bar.t.name)}: ${formatPoints(bar.t.points ?? 0)} no ${bar.rounds} (${bar.share}%)`}
+                  onClick={() => setActive(bar.t.id)}
+                  onFocus={() => setActive(bar.t.id)}
+                  onMouseEnter={() => setActive(bar.t.id)}
+                  className="group relative flex h-full min-w-0 flex-1 items-end"
+                >
+                  <span
+                    className={"block w-full rounded-t-[6px] rounded-b-[2px] transition-opacity " + (on ? "bg-chart" : "bg-chart opacity-55 group-hover:opacity-80")}
+                    style={{ height: `${Math.max(4, bar.share)}%` }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        {picked ? (
+          <p className="mt-3 text-sm" aria-live="polite">
+            <span className="font-medium">
+              {formatPoints(picked.t.points ?? 0)} no {picked.rounds} ({picked.share}%){picked.ongoing ? " līdz šim" : ""}
+            </span>
+            <span className="text-muted">
+              {" "}
+              · {tidy(picked.t.name)}
+              {picked.t.endDate ? ` · ${formatDate(picked.t.endDate)}` : ""}
+              {picked.t.rank ? ` · ${picked.t.rank}. vieta` : ""}
+            </span>
+          </p>
+        ) : null}
+      </section>
     </div>
   );
 }

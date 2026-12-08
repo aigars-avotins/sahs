@@ -171,7 +171,7 @@ export function FideCard({ dossier }: { dossier: Dossier }) {
           no {path.disregarded.length}: pēc FIDE noteikumiem tādu pirmo turnīru neņem vērā.
         </p>
       ) : null}
-      {rated ? <p className="mt-1 text-sm text-muted">Nākamie FIDE reitinga turnīri: {rated} (sarakstā “Nākamie turnīri”).</p> : null}
+      {rated ? <p className="mt-1 text-sm text-muted">Nākamie FIDE reitinga turnīri: {rated} (sarakstā “Nākamie turnīri” sadaļā Tuvākie).</p> : null}
       <HowCounted>
         FIDE ātrā šaha noteikumi (2024): vismaz 5 partijas pret reitingotiem 26 mēnešu laikā; aprēķinam pieskaita divus 1800 pretiniekus ar
         neizšķirtu; publicē, ja reitings ir vismaz 1400. Aplēse ir orientējoša.

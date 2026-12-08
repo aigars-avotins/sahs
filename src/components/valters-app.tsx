@@ -338,11 +338,17 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
         dossier={result.dossier}
         loading={loading}
         onRefresh={refresh}
+        alerts={alerts}
         dockFloating={tab === "now"}
         dockHidden={bannerInView}
         stale={offline || result.stale}
       />
       <main ref={mainRef} className="mx-auto max-w-[1400px] px-3 py-4 sm:px-6">
+        {alerts.note ? (
+          <p role="status" className="mb-4 rounded-xl bg-surface px-4 py-3 text-sm text-muted">
+            {alerts.note}
+          </p>
+        ) : null}
         {offline || result.warning ? (
           <p role="status" className="mb-4 flex items-start gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-brass">
             <CloudOff className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -451,6 +457,7 @@ function TopBar({
   dossier,
   loading,
   onRefresh,
+  alerts,
   dockFloating,
   dockHidden,
   stale,
@@ -458,6 +465,7 @@ function TopBar({
   dossier: Dossier;
   loading: boolean;
   onRefresh: () => void;
+  alerts: AlertState;
   /** On Aktuālais the dock overlays the page and appears only once the next-game card scrolls away. */
   dockFloating: boolean;
   dockHidden: boolean;
@@ -537,6 +545,16 @@ function TopBar({
             >
               <RefreshCw className={loading ? "size-4 animate-spin motion-reduce:animate-none" : "size-4"} />
               <span className="hidden sm:inline">{loading ? "Atjauno…" : "Atjaunot"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void alerts.toggle()}
+              aria-pressed={alerts.enabled}
+              aria-label={alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}
+              title={alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}
+              className={"card inline-flex size-9 items-center justify-center rounded-full " + (alerts.enabled ? "text-pine" : "")}
+            >
+              {alerts.enabled ? <BellRing className="size-4" aria-hidden /> : <Bell className="size-4" aria-hidden />}
             </button>
             <button
               type="button"
@@ -654,20 +672,18 @@ function AlertButton({ alerts, onPine = false }: { alerts: AlertState; onPine?: 
         {alerts.enabled ? <BellRing className="size-4" aria-hidden /> : <Bell className="size-4" aria-hidden />}
         {alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}
       </button>
-      {alerts.note ? <p className={"text-sm " + (onPine ? "text-on-pine" : "text-muted")}>{alerts.note}</p> : null}
     </div>
   );
 }
 
-function Overview({ alerts, dossier, withAlerts }: { alerts: AlertState; dossier: Dossier; withAlerts: boolean }) {
+function Overview({ dossier }: { dossier: Dossier }) {
   return (
     <section className="flex flex-wrap items-start gap-x-3 gap-y-2">
-      {withAlerts ? <AlertButton alerts={alerts} /> : null}
       <CopySummary dossier={dossier} />
       <details className="w-full">
         <summary className="cursor-pointer text-sm text-muted">Kā darbojas paziņojumi</summary>
         <p className="mt-1 max-w-xl text-sm text-muted">
-          Telefons paziņos, tiklīdz chess-results publicēs nākamo pretinieku, arī ja lapa ir aizvērta. iPhone vispirms
+          Zvaniņš galvenē ieslēdz paziņojumus. Telefons paziņos, tiklīdz chess-results publicēs nākamo pretinieku, arī ja lapa ir aizvērta. iPhone vispirms
           pievieno lapu sākuma ekrānam (Kopīgot → Pievienot sākuma ekrānam) un ieslēdz paziņojumus no turienes.
         </p>
       </details>
@@ -677,7 +693,8 @@ function Overview({ alerts, dossier, withAlerts }: { alerts: AlertState; dossier
 
 /**
  * Aktuālais as three panels: the calendar, the main column (the goal or today's games, then the
- * class and FIDE cards) and the season. The tournament cards themselves are on Tuvākie. On a phone the main column comes first, then the calendar.
+ * class and FIDE cards, or today's games with the tournament card) and the season. Between
+ * tournaments the cards are on Tuvākie. On a phone the main column comes first, then the calendar.
  */
 function CurrentView({
   dossier,
@@ -690,20 +707,29 @@ function CurrentView({
 }) {
   const live = liveTournaments(dossier);
   return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.85fr)]">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.85fr)] xl:items-stretch">
       <h2 className="sr-only">Aktuālais</h2>
       <section aria-labelledby="panel-calendar" className="panel order-2 xl:order-1">
         <h2 id="panel-calendar" className="panel-title">
           Kalendārs
         </h2>
         <CalendarPanel dossier={dossier} />
-        <div className="mt-6">
-          <UpcomingList dossier={dossier} />
-        </div>
       </section>
-      <section aria-label={live.length ? "Šodien" : "Valtera ceļš"} className="panel order-1 grid min-w-0 gap-4 xl:order-2">
+      <section aria-label={live.length ? "Šodien" : "Valtera ceļš"} className="panel order-1 grid min-w-0 content-start gap-4 xl:order-2">
         {live.length === 0 ? <Hero dossier={dossier} /> : <h2 className="panel-title mb-0">Šodien</h2>}
         <NextGames dossier={dossier} alerts={alerts} onBannerVisible={onBannerVisible} />
+        {/* On a tournament day the results so far belong next to the next game, not on another tab. */}
+        {live.map((tournament) => (
+          <TournamentCard
+            key={tournament.id}
+            dossier={dossier}
+            tournament={tournament}
+            games={tournament.games}
+            today={dossier.today}
+            startOpen
+            featured
+          />
+        ))}
         {live.length === 0 ? (
           <>
             <ClassCard dossier={dossier} />
@@ -711,13 +737,13 @@ function CurrentView({
           </>
         ) : null}
       </section>
-      <section aria-labelledby="panel-season" className="panel order-3 grid gap-4 lg:col-span-2 xl:col-span-1">
+      <section aria-labelledby="panel-season" className="panel order-3 grid content-start gap-4 lg:col-span-2 xl:col-span-1">
         <h2 id="panel-season" className="panel-title mb-0">
           Sezona
         </h2>
         <SeasonNumbers dossier={dossier} />
-        {/* The alert switch lives on the live cards; repeat it here only when there are none. */}
-        <Overview alerts={alerts} dossier={dossier} withAlerts={live.length === 0} />
+        {/* The alert switch is the bell in the header (and on the next-game card). */}
+        <Overview dossier={dossier} />
       </section>
     </div>
   );
@@ -782,6 +808,7 @@ function NearView({ dossier }: { dossier: Dossier }) {
           ))}
         </div>
       )}
+      <UpcomingList dossier={dossier} />
     </div>
   );
 }
@@ -1533,11 +1560,6 @@ function Board({ dossier, part }: { dossier: Dossier; part: "tournaments" | "opp
         ) : null}
       </div>
 
-      {part === "tournaments" && !needle ? (
-        <div className="mb-4">
-          <UpcomingList dossier={dossier} />
-        </div>
-      ) : null}
       {part === "tournaments" ? (
         <section>
           <SectionTitle title="Turnīri" hint={`${tournaments.length} no ${dossier.tournaments.length}`} />
@@ -1652,7 +1674,7 @@ function TournamentCard({
               </div>
               <ChevronDown className="ml-auto size-5 shrink-0 text-muted transition-transform group-open:rotate-180 @xl:hidden" aria-hidden />
             </div>
-            <h3 className={(featured ? "text-2xl" : "text-xl") + (label || sport || medal ? " mt-2" : "")}>
+            <h3 className={(featured ? "text-xl @xl:text-2xl" : "text-xl") + (label || sport || medal ? " mt-2" : "")}>
               {displayTournamentName(tournament.name, tournament.endDate)}
             </h3>
             <p className="mt-1 text-sm text-muted">
@@ -2202,8 +2224,8 @@ function LiveDock({ dossier, tournament }: { dossier: Dossier; tournament: Tourn
   if (!next) return null;
   const bye = isBye(next.opponent);
   return (
-    <div className="border-t border-white/20 bg-pine text-white">
-      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2 sm:px-6">
+    <div className="mx-auto max-w-[1400px] px-3 pb-2 sm:px-6">
+      <div className="flex items-center gap-3 rounded-2xl bg-pine px-3 py-2 text-white shadow-[0_16px_36px_-20px_rgb(30_74_56/0.8)] sm:px-4">
         {bye ? null : <MiniBoard color={next.color} className="size-12 shrink-0" />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">
