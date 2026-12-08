@@ -171,7 +171,7 @@ html[data-theme="dark"] .card {
 /* Calendar: days of a tournament Valters is entered in. A green tint, distinct from the card in
    both themes (the plain deep-ground colour vanished on the dark card). */
 .cal-entered {
-  background: #cfe3d8;
+  background: #b2d3c1;
   color: var(--color-ink);
 }
 .cal-entered-dot {

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { formatDate, formatPoints, isPlayed, shortTournamentName } from "@/lib/chess/parse";
-import { bestPlace } from "@/lib/chess/progress";
+import { compactTournamentName, formatDate, formatPoints, isPlayed, shortTournamentName } from "@/lib/chess/parse";
+import { bestPlace, normFor } from "@/lib/chess/progress";
 import { scoreRate } from "@/lib/chess/stats";
 import type { Dossier, Tournament } from "@/lib/chess/types";
 
@@ -75,7 +75,7 @@ export function NextCard({ dossier }: { dossier: Dossier }) {
               {first ? <span className="whitespace-nowrap">{` · 1. kārta ${first.time}`}</span> : null}
               {next.roundsScheduled ? <span className="whitespace-nowrap">{` · ${next.roundsScheduled} kārtas`}</span> : null}
             </p>
-            <p className="mt-0.5 line-clamp-2 text-sm leading-snug">{tidy(next.name)}</p>
+            <p className="mt-0.5 line-clamp-2 text-sm leading-snug">{compactTournamentName(next.name)}</p>
           </>
         ) : (
           <p className="mt-1 text-lg">Nav pieteikts</p>
@@ -90,6 +90,8 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
   const [year0, month0] = dossier.today.split("-").map(Number);
   const [shift, setShift] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
+  // On a phone the month list comes first and the grid is one tap away.
+  const [gridOpen, setGridOpen] = useState(false);
   const first = new Date(Date.UTC(year0, month0 - 1 + shift, 1));
   const year = first.getUTCFullYear();
   const month = first.getUTCMonth();
@@ -127,8 +129,10 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
   ]
     .filter((item) => item.date.startsWith(prefix))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.entered ? -1 : 1));
+  const gridShown = gridOpen || monthList.length === 0;
   return (
-    <div>
+    <div className="flex flex-col">
+      <div className={"order-3 lg:order-1 " + (gridShown ? "" : "hidden lg:block")}>
       <div className="mt-6 mb-3 flex items-center justify-between px-1">
         <p className="text-muted" aria-live="polite">
           {title}
@@ -139,10 +143,10 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
               Šodien
             </button>
           ) : null}
-          <button type="button" onClick={() => { setShift((v) => v - 1); setPicked(null); }} aria-label="Iepriekšējais mēnesis" className="inline-flex size-9 items-center justify-center rounded-full">
+          <button type="button" onClick={() => { setShift((v) => v - 1); setPicked(null); }} aria-label="Iepriekšējais mēnesis" className="inline-flex size-10 items-center justify-center rounded-full">
             <ChevronLeft className="size-5" aria-hidden />
           </button>
-          <button type="button" onClick={() => { setShift((v) => v + 1); setPicked(null); }} aria-label="Nākamais mēnesis" className="inline-flex size-9 items-center justify-center rounded-full">
+          <button type="button" onClick={() => { setShift((v) => v + 1); setPicked(null); }} aria-label="Nākamais mēnesis" className="inline-flex size-10 items-center justify-center rounded-full">
             <ChevronRight className="size-5" aria-hidden />
           </button>
         </div>
@@ -181,11 +185,11 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
                         onClick={() => setPicked(chosen ? null : cell.iso)}
                         aria-pressed={chosen}
                         title={label || undefined}
-                        className={"relative mx-auto grid size-9 place-items-center rounded-[11px] text-[15px] " + look + (chosen ? " ring-2 ring-pine ring-offset-1 ring-offset-surface" : "")}
+                        className={"relative mx-auto grid size-10 place-items-center rounded-[12px] text-[15px] " + look + (chosen ? " ring-2 ring-pine ring-offset-1 ring-offset-surface" : "")}
                       >
                         {cell.day}
                         {mark && !today ? (
-                          <span aria-hidden className={"absolute bottom-1 size-1 rounded-full " + (mark.kind === "entered" ? "cal-entered-dot" : "bg-muted/60")} />
+                          <span aria-hidden className={"absolute bottom-1 size-1.5 rounded-full " + (mark.kind === "entered" ? "cal-entered-dot" : "bg-muted")} />
                         ) : null}
                         {label ? <span className="sr-only">, {label}</span> : null}
                       </button>
@@ -208,19 +212,30 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
       ) : null}
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-muted">
         <span className="inline-flex items-center gap-1.5">
-          <span className="cal-today size-2.5 rounded-[3px]" aria-hidden /> šodien
+          <span className="cal-today size-3 rounded-[4px]" aria-hidden /> šodien
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="cal-entered size-2.5 rounded-[3px]" aria-hidden /> Valtera turnīrs
+          <span className="cal-entered size-3 rounded-[4px]" aria-hidden /> Valtera turnīrs
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-muted/60" aria-hidden /> cits atvērts turnīrs
+          <span className="size-1.5 rounded-full bg-muted" aria-hidden /> cits atvērts turnīrs
         </span>
       </p>
+      </div>
       {monthList.length ? (
-        <section aria-labelledby="month-list" className="card mt-4 px-4 py-3">
+        <button
+          type="button"
+          onClick={() => setGridOpen((open) => !open)}
+          aria-expanded={gridOpen}
+          className="order-2 mt-2 h-11 self-start px-1 text-sm font-medium text-pine lg:hidden"
+        >
+          {gridOpen ? "Paslēpt mēneša kalendāru" : "Rādīt mēneša kalendāru"}
+        </button>
+      ) : null}
+      {monthList.length ? (
+        <section aria-labelledby="month-list" className="card order-1 mt-4 px-4 py-3 lg:order-2">
           <h3 id="month-list" className="text-base">
-            Šajā mēnesī
+            {shift === 0 ? "Šajā mēnesī" : title}
           </h3>
           <ul className="mt-1 grid">
             {monthList.map((item) => (
@@ -272,7 +287,9 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
     const ongoing = Boolean(t.nextGame) || t.awaitingPairing || t.endDate >= dossier.today;
     const rounds = ongoing ? t.games.filter((g) => g.score != null).length : (t.roundsScheduled ?? t.games.length);
     const share = rounds > 0 ? Math.round(((t.points ?? 0) / rounds) * 100) : 0;
-    return { t, rounds, share, ongoing };
+    // Dark means the class norm was met, by its own rule (60% for IV, 75% above, or 1st place).
+    const met = Boolean(normFor(t)?.met);
+    return { t, rounds, share, ongoing, met };
   });
   const picked = bars.find((bar) => bar.t.id === active) ?? bars.at(-1);
   return (
@@ -286,17 +303,17 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
             <dd className="text-lg font-semibold tabular-nums">{played.length}</dd>
           </div>
           <div className="rounded-xl bg-bg-deep/60 px-2 py-2">
-            <dt className="text-xs text-muted">U–N–Z</dt>
-            <dd className="text-lg font-semibold tabular-nums">
-              {wins}–{draws}–{played.length - wins - draws}
-            </dd>
+            <dt className="text-xs text-muted">Uzvaras</dt>
+            <dd className="text-lg font-semibold tabular-nums">{wins}</dd>
           </div>
           <div className="rounded-xl bg-bg-deep/60 px-2 py-2">
-            <dt className="text-xs text-muted">Labākā</dt>
+            <dt className="text-xs text-muted">Labākā vieta</dt>
             <dd className="text-lg font-semibold tabular-nums">{best != null ? `${best}.` : "—"}</dd>
           </div>
         </dl>
         <p className="mt-2 text-xs text-muted">
+          {draws} {draws % 10 === 1 && draws % 100 !== 11 ? "neizšķirts" : "neizšķirti"}, {played.length - wins - draws}{" "}
+          {(played.length - wins - draws) % 10 === 1 && (played.length - wins - draws) % 100 !== 11 ? "zaudējums" : "zaudējumi"} ·{" "}
           {tournaments.length} {tournaments.length % 10 === 1 && tournaments.length % 100 !== 11 ? "turnīrs" : "turnīri"}, tikai nospēlētās partijas.
         </p>
       </div>
@@ -304,7 +321,7 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
         <h3 id="season-bars" className="text-base">
           Turnīrs pēc turnīra
         </h3>
-        <p className="mt-0.5 text-sm text-muted">Punkti no kārtu skaita katrā turnīrā, vecākais kreisajā pusē. Tumšie stabiņi — 75% vai vairāk. Pieskaries stabiņam.</p>
+        <p className="mt-0.5 text-sm text-muted">Punkti no kārtu skaita katrā turnīrā, vecākais kreisajā pusē. Tumšie stabiņi — izpildīta klases norma, līnija — 75%. Pieskaries stabiņam.</p>
         <div className="relative mt-4 h-32">
           <div aria-hidden className="absolute inset-x-0 top-1/4 border-t border-dashed border-line" />
           <span aria-hidden className="absolute right-0 bg-surface pl-1 text-[11px] text-muted" style={{ top: "calc(25% - 0.6rem)" }}>
@@ -318,7 +335,7 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
                   key={bar.t.id}
                   type="button"
                   aria-pressed={on}
-                  aria-label={`${tidy(bar.t.name)}: ${formatPoints(bar.t.points ?? 0)} no ${bar.rounds} (${bar.share}%)`}
+                  aria-label={`${tidy(bar.t.name)}: ${formatPoints(bar.t.points ?? 0)} no ${bar.rounds} (${bar.share}%)${bar.met ? ", norma izpildīta" : ""}`}
                   onClick={() => setActive(bar.t.id)}
                   onFocus={() => setActive(bar.t.id)}
                   onMouseEnter={() => setActive(bar.t.id)}
@@ -327,7 +344,7 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
                   <span
                     className={
                       "block w-full rounded-t-[6px] rounded-b-[2px] transition-shadow " +
-                      (bar.share >= 75 ? "bg-chart " : "bg-chart-soft ") +
+                      (bar.met ? "bg-chart " : "bg-chart-soft ") +
                       (on ? "ring-2 ring-ink ring-offset-2 ring-offset-surface" : "group-hover:ring-1 group-hover:ring-line")
                     }
                     style={{ height: `${Math.max(4, bar.share)}%` }}
@@ -354,10 +371,34 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
               · {tidy(picked.t.name)}
               {picked.t.endDate ? ` · ${formatDate(picked.t.endDate)}` : ""}
               {picked.t.rank ? ` · ${picked.t.rank}. vieta` : ""}
+              {picked.met ? " · norma izpildīta" : ""}
             </span>
           </p>
         ) : null}
       </section>
     </div>
+  );
+}
+
+/** The season on a phone's Aktuālais: one line that opens Statistika. */
+export function SeasonGlance({ dossier, onOpen }: { dossier: Dossier; onOpen: () => void }) {
+  const tournaments = dossier.tournaments.filter((t) => t.games.some((g) => g.score != null) && t.points != null);
+  const games = tournaments.flatMap((t) => t.games);
+  const played = games.filter(isPlayed);
+  if (!played.length) return null;
+  const rate = scoreRate(games);
+  const best = bestPlace(tournaments);
+  return (
+    <button type="button" onClick={onOpen} className="card flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left">
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm text-muted">Kopā</span>
+        <span className="block font-medium">
+          {rate == null ? "" : `${rate}% punktu · `}
+          {played.length} {played.length % 10 === 1 && played.length % 100 !== 11 ? "partija" : "partijas"}{best != null ? ` · labākā vieta ${best}.` : ""}
+        </span>
+      </span>
+      <span className="shrink-0 text-sm font-medium text-pine">Statistika</span>
+      <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
+    </button>
   );
 }

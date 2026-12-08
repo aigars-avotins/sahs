@@ -7,7 +7,7 @@ Publiskā lapa ir Cloudflare Worker. Pārlūks nesaņem chess-results sīkdatnes
 | Fails | Loma |
 | --- | --- |
 | `src/components/valters-app.tsx` | Piecas sadaļas (arī “Tuvākie” — `NearView`), sadaļu josla (`SideNav`: kreisā ikonu josla / apakšējā josla telefonā), galvene, Aktuālā trīs paneļi, partiju rindas, nākamās partijas bloks |
-| `src/components/panels.tsx` | Aktuālā paneļi: nākamā turnīra kalendāra lapiņa (rāda vidējais panelis), mēneša kalendārs, sezonas skaitļi un stabiņi “Turnīrs pēc turnīra” |
+| `src/components/panels.tsx` | Aktuālā paneļi: nākamā turnīra kalendāra lapiņa (rāda vidējais panelis), mēneša kalendārs, sezonas skaitļi un stabiņi “Turnīrs pēc turnīra”, telefona sezonas rinda (`SeasonGlance`) |
 | `src/components/hero.tsx` | Mērķa teikums, kārtas atskaite |
 | `src/components/stats-rounds.tsx` | Statistikas atziņa par turnīra pusēm un grafiks “Pa kārtām” |
 | `src/lib/chess/scrape.server.ts` | Meklēšana pēc FIDE, turnīru kartītes, izloze, pretinieka kopsavilkums |
@@ -81,3 +81,7 @@ Pretinieku sarakstā tie, kas sastapti vairākas reizes, tiek apvienoti pēc sal
 ## Pārbaudes
 
 `npm run check` palaiž parsera testus un runtime pārbaudi ar viltotu avotu. Push šifrēšanu pārbauda RFC 8291 piemērs baits pa baitam. Pārlūka testi nelasa chess-results (sēklas `nextAllowedAt` ir pēc 24 h); viens tests uz brīdi aizstāj sēklu ar mierīgas dienas datiem. Izvietošana ir `npm run deploy` no `main`.
+
+## Aktuālais telefonā
+
+Telefonā Aktuālais ir saīsināts līdz apmēram diviem ekrāniem. Klases un FIDE progress ir pa vienai rindai (`ProgressLines` failā `extras.tsx`), pilnās kartes ir Statistikā. Sezona līdz `lg` ir viena rinda (`SeasonGlance`), skaitļi un stabiņi no `lg`. Mēneša režģis līdz `lg` ir paslēpts aiz pogas, ja mēnesī ir turnīri; saraksts ir pirmais (`order`). Rindās, kur nosaukums tiek apgriezts, izmanto `compactTournamentName` (`parse.ts`): tas izmet klases apzīmējumu (“3.sp. kl. klasif. turnīrs”) un patur posmu, jo tieši posms atšķir sērijas turnīrus. Mēneša sarakstā paliek pilns nosaukums, jo tur klase ir svarīga. Tēmas poga ir atsevišķs komponents `ThemeToggle`; galvenes un kājenes eksemplāri sinhronizējas ar notikumu `valters-theme`. Stabiņi “Turnīrs pēc turnīra” ir tumši pēc `normFor(t).met`, nevis pēc 75%, jo IV klases normai ir 60%.

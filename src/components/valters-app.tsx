@@ -21,10 +21,10 @@ import {
 } from "lucide-react";
 import { Rook } from "@/components/rook";
 import { Hero, RoundClock } from "@/components/hero";
-import { CalendarPanel, NextCard, SeasonNumbers } from "@/components/panels";
+import { CalendarPanel, NextCard, SeasonGlance, SeasonNumbers } from "@/components/panels";
 import { PhaseHeadline, RoundChart } from "@/components/stats-rounds";
 import { flashTo, useReveals } from "@/lib/motion";
-import { ClassCard, FideCard, GoalLine, NormLine, OppDay, PlaceShare, SeriesCard, ShareButton, Timetable, UpcomingList, WinProjection } from "@/components/extras";
+import { ClassCard, FideCard, GoalLine, ProgressLines, NormLine, OppDay, PlaceShare, SeriesCard, ShareButton, Timetable, UpcomingList, WinProjection } from "@/components/extras";
 import {
   ALERT_KEY,
   freshPairings,
@@ -73,6 +73,7 @@ import {
   isoDate,
   personName,
   rigaInstant,
+  compactTournamentName,
   shortTournamentName,
 } from "@/lib/chess/parse";
 import { paceOf, scopedDossier, scoreRate } from "@/lib/chess/stats";
@@ -371,6 +372,10 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
               setTab("near");
               window.scrollTo({ top: 0 });
             }}
+            onOpenStats={() => {
+              setTab("stats");
+              window.scrollTo({ top: 0 });
+            }}
           />
         ) : null}
         {tab !== "now" ? (
@@ -389,6 +394,9 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
           chess-results.com
         </a>
         . Turnīra laikā lapa atjaunojas pati. Atjaunots {formatStamp(result.dossier.fetchedAt)}.
+        <span className="mt-3 flex items-center gap-2 sm:hidden">
+          <ThemeToggle /> Tēma
+        </span>
       </footer>
       </div>
     </Shell>
@@ -484,37 +492,15 @@ function TopBar({
   /** The last refresh failed or there is no connection: the age label says so. */
   stale: boolean;
 }) {
-  const [dark, setDark] = useState(false);
   const [compact, setCompact] = useState(false);
   const now = useNow();
   useEffect(() => {
-    setDark(document.documentElement.dataset.theme === "dark");
     // Hysteresis: shrinking the header moves the page, which must not flip it back.
     const onScroll = () => setCompact((current) => (current ? window.scrollY > 8 : window.scrollY > 64));
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    // Follow the phone's light/dark switch live, unless a theme was picked here.
-    const system = window.matchMedia?.("(prefers-color-scheme: dark)");
-    const onSystem = (event: MediaQueryListEvent) => {
-      const picked = safeStorage.get("valters-theme");
-      if (picked === "dark" || picked === "light") return;
-      if (event.matches) document.documentElement.dataset.theme = "dark";
-      else delete document.documentElement.dataset.theme;
-      setDark(event.matches);
-    };
-    system?.addEventListener("change", onSystem);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      system?.removeEventListener("change", onSystem);
-    };
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
-  function toggleTheme() {
-    const next = document.documentElement.dataset.theme === "dark" ? "" : "dark";
-    if (next) document.documentElement.dataset.theme = "dark";
-    else delete document.documentElement.dataset.theme;
-    safeStorage.set("valters-theme", next ? "dark" : "light");
-    setDark(Boolean(next));
-  }
   const live = dossier.tournaments.find((tournament) => tournament.nextGame);
   const fresh = freshnessLabel(dossier.fetchedAt, now);
   const stamped = formatStamp(dossier.fetchedAt);
@@ -525,7 +511,7 @@ function TopBar({
         <div
           className={
             "grid grid-cols-[auto_minmax(0,1fr)_auto] items-stretch gap-x-3 md:grid-cols-[minmax(0,1fr)_auto] " +
-            (compact ? "h-9 grid-rows-1" : "h-11 grid-rows-[minmax(0,1fr)_auto] sm:h-14")
+            (compact ? "h-10 grid-rows-1" : "h-11 grid-rows-[minmax(0,1fr)_auto] sm:h-14")
           }
         >
           <button
@@ -534,7 +520,7 @@ function TopBar({
             aria-label="Pārlādēt un atvērt aktuālo turnīru"
             className={
               "inline-flex shrink-0 items-center justify-center self-center rounded-xl bg-pine md:hidden " +
-              (compact ? "size-9" : "row-span-2 size-11 sm:size-14")
+              (compact ? "size-10" : "row-span-2 size-11 sm:size-14")
             }
           >
             <Rook tone="white" className={compact ? "size-8 p-0.5" : "size-10 p-0.5 sm:size-12"} />
@@ -553,7 +539,7 @@ function TopBar({
               disabled={loading}
               aria-busy={loading}
               aria-label={loading ? "Atjauno" : "Atjaunot"}
-              className="card inline-flex h-9 items-center gap-2 rounded-full px-3 text-sm font-medium text-ink disabled:opacity-60 sm:px-4"
+              className="card inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full px-3 text-sm font-medium text-ink disabled:opacity-60 sm:px-4"
             >
               <RefreshCw className={loading ? "size-4 animate-spin motion-reduce:animate-none" : "size-4"} />
               <span className="hidden sm:inline">{loading ? "Atjauno…" : "Atjaunot"}</span>
@@ -564,25 +550,22 @@ function TopBar({
               aria-pressed={alerts.enabled}
               aria-label={alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}
               title={alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}
-              className={"card inline-flex size-9 items-center justify-center rounded-full " + (alerts.enabled ? "text-pine" : "")}
+              className={"card inline-flex size-10 items-center justify-center rounded-full " + (alerts.enabled ? "text-pine" : "")}
             >
               {alerts.enabled ? <BellRing className="size-4" aria-hidden /> : <Bell className="size-4" aria-hidden />}
             </button>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-pressed={dark}
-              aria-label={dark ? "Gaišā tēma" : "Tumšā tēma"}
-              className="card inline-flex size-9 items-center justify-center rounded-full"
-            >
-              {dark ? <Sun className="size-4" aria-hidden /> : <Moon className="size-4" aria-hidden />}
-            </button>
+            {/* On a phone the theme switch is in the footer, so the header has room. */}
+            <ThemeToggle className="hidden sm:inline-flex" />
           </div>
           {compact ? null : (
             <>
               <p className="min-w-0 self-end truncate text-[13px] leading-none text-muted sm:text-sm">
-                FIDE {dossier.player.fideId}
-                {dossier.player.club ? ` · ${dossier.player.club}` : ""}
+                {/* On a phone the club alone fits; the FIDE ID is on wider screens. */}
+                <span className={dossier.player.club ? "hidden sm:inline" : ""}>
+                  FIDE {dossier.player.fideId}
+                  {dossier.player.club ? " · " : ""}
+                </span>
+                {dossier.player.club ?? ""}
               </p>
               <p
                 className="self-end whitespace-nowrap text-right text-xs leading-none text-muted"
@@ -620,6 +603,48 @@ function TopBar({
   );
 }
 
+/** Light/dark switch: in the header from sm up, in the footer on a phone. Both copies stay in step. */
+function ThemeToggle({ className = "inline-flex" }: { className?: string }) {
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    const sync = () => setDark(document.documentElement.dataset.theme === "dark");
+    sync();
+    // Follow the phone's light/dark switch live, unless a theme was picked here.
+    const system = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const onSystem = (event: MediaQueryListEvent) => {
+      const picked = safeStorage.get("valters-theme");
+      if (picked === "dark" || picked === "light") return;
+      if (event.matches) document.documentElement.dataset.theme = "dark";
+      else delete document.documentElement.dataset.theme;
+      window.dispatchEvent(new Event("valters-theme"));
+    };
+    system?.addEventListener("change", onSystem);
+    window.addEventListener("valters-theme", sync);
+    return () => {
+      system?.removeEventListener("change", onSystem);
+      window.removeEventListener("valters-theme", sync);
+    };
+  }, []);
+  function toggle() {
+    const next = document.documentElement.dataset.theme === "dark" ? "" : "dark";
+    if (next) document.documentElement.dataset.theme = "dark";
+    else delete document.documentElement.dataset.theme;
+    safeStorage.set("valters-theme", next ? "dark" : "light");
+    window.dispatchEvent(new Event("valters-theme"));
+  }
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-pressed={dark}
+      aria-label={dark ? "Gaišā tēma" : "Tumšā tēma"}
+      className={"card size-10 shrink-0 items-center justify-center rounded-full " + className}
+    >
+      {dark ? <Sun className="size-4" aria-hidden /> : <Moon className="size-4" aria-hidden />}
+    </button>
+  );
+}
+
 /**
  * The sections: one nav, drawn as a floating bar at the bottom on a phone and as an icon rail on
  * the left from tablet width up (with the rook on top). Labels stay the buttons' names in both.
@@ -652,7 +677,7 @@ function SideNav({ tab, onTab }: { tab: PageTab; onTab: (tab: PageTab) => void }
             aria-current={on ? "page" : undefined}
             onClick={() => pick(item.id)}
             className={
-              "grid min-w-0 flex-1 justify-items-center gap-0.5 rounded-2xl px-1 py-1.5 text-[11px] font-medium md:size-14 md:flex-none md:place-items-center md:self-center md:p-0 " +
+              "grid min-w-0 flex-1 justify-items-center gap-0.5 rounded-2xl px-1 py-1.5 text-xs font-medium md:size-14 md:flex-none md:place-items-center md:self-center md:p-0 " +
               (on ? "bg-panel text-ink" : "text-muted")
             }
           >
@@ -713,11 +738,13 @@ function CurrentView({
   alerts,
   onBannerVisible,
   onOpenNear,
+  onOpenStats,
 }: {
   dossier: Dossier;
   alerts: AlertState;
   onBannerVisible: (visible: boolean) => void;
   onOpenNear: () => void;
+  onOpenStats: () => void;
 }) {
   const live = liveTournaments(dossier);
   // Between tournaments: one line with the latest result, the full card is on Tuvākie.
@@ -748,11 +775,17 @@ function CurrentView({
         ))}
         {/* The next tournament he is entered in comes first on a phone, right under the goal. */}
         <NextCard dossier={dossier} />
+        {/* Between tournaments the bell is the page's most useful switch: say what it does. */}
+        {live.length === 0 && !alerts.enabled ? (
+          <div className="md:hidden">
+            <AlertButton alerts={alerts} />
+          </div>
+        ) : null}
         {latest ? (
           <button type="button" onClick={onOpenNear} className="card flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left">
             <span className="min-w-0 flex-1">
               <span className="block text-sm whitespace-nowrap text-muted">Pēdējais turnīrs · {formatDate(latest.endDate)}</span>
-              <span className="line-clamp-2 font-medium">{shortTournamentName(latest.name)}</span>
+              <span className="line-clamp-2 font-medium">{compactTournamentName(latest.name)}</span>
             </span>
             <span className="shrink-0 text-right tabular-nums">
               <span className="block text-lg font-semibold">
@@ -768,18 +801,20 @@ function CurrentView({
             <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
           </button>
         ) : null}
-        {live.length === 0 ? (
-          <>
-            <ClassCard dossier={dossier} />
-            <FideCard dossier={dossier} />
-          </>
-        ) : null}
+        {/* One line each; every tournament and the rules behind them are on Statistika. */}
+        {live.length === 0 ? <ProgressLines dossier={dossier} onOpen={onOpenStats} /> : null}
       </section>
       <section aria-labelledby="panel-season" className="panel order-3 grid content-start gap-4 lg:col-span-2 xl:col-span-1">
         <h2 id="panel-season" className="panel-title mb-0">
           Sezona
         </h2>
-        <SeasonNumbers dossier={dossier} />
+        {/* On a phone the season is one line that opens Statistika; the numbers and bars from lg up. */}
+        <div className="lg:hidden">
+          <SeasonGlance dossier={dossier} onOpen={onOpenStats} />
+        </div>
+        <div className="hidden lg:block">
+          <SeasonNumbers dossier={dossier} />
+        </div>
         {/* The alert switch is the bell in the header (and on the next-game card). */}
         <Overview dossier={dossier} />
       </section>

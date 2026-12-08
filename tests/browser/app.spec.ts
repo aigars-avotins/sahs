@@ -90,9 +90,10 @@ test("quiet day: hero sentence, official best place, panels in order, rules fold
     await expect(page.locator("[data-hydrated=true]")).toBeVisible();
     const hero = page.locator("section[aria-labelledby=hero-title]");
     await expect(hero.getByRole("heading", { name: "Valters ceļā uz II klasi" })).toBeVisible();
-    await expect(hero).toContainText("8 kārtās tie ir 6 punkti, vai arī jāizcīna 1. vieta.");
-    // The official place (Rk.), not the best end of the shared 27.–32.
-    await expect(page.locator("section[aria-labelledby=panel-season] dl")).toContainText(/Labākā\s*29\./);
+    // One short line: the points in the next tournament, or the rule when it cannot give the class.
+    await expect(hero).toContainText(/vai 1\. vieta\.|vai jāuzvar\./);
+    // The official place (Rk.), not the best end of the shared 27.–32. On a phone the season is one line.
+    await expect(page.locator("section[aria-labelledby=panel-season]")).toContainText(/labākā vieta 29\./);
     await expect(page.getByText("Nākamā partija")).toHaveCount(0);
     // On a phone the main panel (the goal) comes before the calendar and the season.
     const goal = await hero.boundingBox();
@@ -103,11 +104,15 @@ test("quiet day: hero sentence, official best place, panels in order, rules fold
     const next = await page.getByText("Nākamais turnīrs", { exact: true }).boundingBox();
     expect(next && calendar && goal && next.y > goal.y && next.y < calendar.y, "next tournament before the calendar").toBe(true);
     await expect(page.getByRole("heading", { name: /^Rīgas turnīrs/ })).toHaveCount(0);
-    const how = page.locator("details", { has: page.getByText("Kā tas rēķināts", { exact: true }) });
-    expect(await how.count()).toBeGreaterThan(0);
-    for (const details of await how.all()) await expect(details).not.toHaveAttribute("open", /.*/);
-    await how.first().locator("summary").click();
-    await expect(how.first()).toContainText("normu noapaļo līdz pusei punkta");
+    // The class and FIDE cards are one line each here; the full cards are on Statistika.
+    await expect(page.getByRole("heading", { name: "Ceļš uz nākamo sporta klasi" })).toHaveCount(0);
+    // On a phone the month list comes first and the grid opens on request.
+    const toggle = page.getByRole("button", { name: "Rādīt mēneša kalendāru" });
+    if (await toggle.count()) {
+      await expect(page.locator("table")).toBeHidden();
+      await toggle.click();
+      await expect(page.locator("table")).toBeVisible();
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expectNoWideElements(page);
     await page.screenshot({ path: "screenshots/375-quiet.png", fullPage: true });
@@ -117,6 +122,11 @@ test("quiet day: hero sentence, official best place, panels in order, rules fold
     await expectNoWideElements(page);
     await page.getByRole("button", { name: "Statistika", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Pa kārtām" })).toBeVisible();
+    const how = page.locator("details", { has: page.getByText("Kā tas rēķināts", { exact: true }) });
+    expect(await how.count()).toBeGreaterThan(0);
+    for (const details of await how.all()) await expect(details).not.toHaveAttribute("open", /.*/);
+    await how.first().locator("summary").click();
+    await expect(how.first()).toContainText("normu noapaļo līdz pusei punkta");
     await page.getByRole("button", { name: /^1\. kārta: / }).focus();
     await expect(page.getByText(/^1\. kārta: .+ no \d+ \(\d+%\)/)).toBeVisible();
     await expectNoWideElements(page);

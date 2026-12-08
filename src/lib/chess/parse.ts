@@ -104,6 +104,22 @@ export function shortTournamentName(name: string): string {
     .trim();
 }
 
+/**
+ * A name for one line on a phone: the class qualifier ("3.sp. kl. klasif. turnīrs") goes, the part
+ * that tells a series apart ("IV posms") stays. Separators become " · ".
+ */
+export function compactTournamentName(name: string): string {
+  const short = shortTournamentName(name);
+  const compact = short
+    .replace(/\s*[-–]?\s*\d\s*\.?\s*sp(?:orta)?\.?\s*kl(?:ases|\.)?\s*(?:klasif(?:ikācijas|\.)?\s*)?turnīrs\s*[-–]?\s*/i, " · ")
+    .replace(/(\S)-\s+/g, "$1 · ")
+    .replace(/\s+-\s+/g, " · ")
+    .replace(/(?:\s*·\s*){2,}/g, " · ")
+    .replace(/^\s*·\s*|\s*·\s*$/g, "")
+    .trim();
+  return compact || short;
+}
+
 export function formatDate(value: string): string {
   const match = value.match(/^(\d{4})[./-](\d{2})[./-](\d{2})/);
   if (!match) return value || "—";

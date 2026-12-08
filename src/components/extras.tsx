@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarPlus, CheckCircle2, Clock, ExternalLink, Share2, Target } from "lucide-react";
-import { formatDate, formatPoints, shortTournamentName, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
+import { CalendarPlus, CheckCircle2, ChevronRight, Clock, ExternalLink, Share2, Target } from "lucide-react";
+import { compactTournamentName, formatDate, formatPoints, shortTournamentName, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
 import { safeStorage } from "@/lib/storage";
 import { chessResultsHref } from "@/lib/chess/source-url";
 import {
@@ -105,7 +105,7 @@ export function ClassCard({ dossier }: { dossier: Dossier }) {
                 {norm.target}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="line-clamp-2 font-medium">{shortTournamentName(tournament.name)}</span>
+                <span className="line-clamp-2 font-medium">{compactTournamentName(tournament.name)}</span>
                 <span className="text-muted">
                   {formatDate(tournament.endDate)} · {formatPoints(norm.points)} no {norm.played}
                   {norm.remaining === 0 && tournament.roundsScheduled && norm.played < tournament.roundsScheduled ? " nospēlētām" : ""} · {normSentence(norm).split(". ").slice(1).join(". ")}
@@ -116,12 +116,66 @@ export function ClassCard({ dossier }: { dossier: Dossier }) {
           ))}
         </ul>
       ) : null}
+      {norms.length ? (
+        <p className="mt-2 text-xs text-muted">Aplītī — klase, ko dod turnīra norma: pilns — izpildīta, ar apmali — turnīrs vēl notiek.</p>
+      ) : null}
       <HowCounted>
         Pēc LŠF noteikumiem (2024): normu vērtē tikai klasifikācijas turnīros, Šveices sistēmā vajag vismaz 7 partijas, uzvaras bez spēles
         neskaita, normu noapaļo līdz pusei punkta. Brīvās kārtas noteikumos nav minētas; šeit tās neskaita tāpat kā uzvaras bez spēles, un, ja
         tas mainītu iznākumu, pie turnīra ir piezīme. Klasi piešķir kluba vai sporta skolas vadītājs.
       </HowCounted>
     </section>
+  );
+}
+
+/**
+ * Aktuālais between tournaments: the class and FIDE progress as one line each. The full cards,
+ * with every tournament and the rules, are on Statistika.
+ */
+export function ProgressLines({ dossier, onOpen }: { dossier: Dossier; onOpen: () => void }) {
+  const step = nextClassStep(currentClass(dossier.tournaments).label);
+  const tries = step
+    ? dossier.tournaments
+        .map((tournament) => normFor(tournament))
+        .filter((norm): norm is NormResult => norm != null && norm.target === step.target && norm.played > 0 && norm.remaining === 0)
+    : [];
+  const best = tries.sort((a, b) => b.points - b.needed - (a.points - a.needed))[0];
+  let classLine = "";
+  if (step) {
+    if (!best) classLine = `${step.tournamentFor[0].toUpperCase() + step.tournamentFor.slice(1)} turnīrā vēl nav spēlēts.`;
+    else if (best.met) classLine = `Norma izpildīta: ${formatPoints(best.points)} no ${best.played}.`;
+    else classLine = `Labākais: ${formatPoints(best.points)} no ${best.played}, pietrūka ${formatPoints(best.shortBy)}.`;
+  }
+  const rating = dossier.player.rating && dossier.player.rating > 0 ? dossier.player.rating : null;
+  const path = rating ? null : fidePath(dossier.tournaments, dossier.today);
+  const nextRated = [
+    ...dossier.upcoming.filter((row) => row.fideRated).map((row) => row.startDate),
+    ...dossier.tournaments.filter((t) => t.fideRated && (t.startDate || t.endDate) > dossier.today).map((t) => t.startDate || t.endDate),
+  ]
+    .filter((date) => date && date > dossier.today)
+    .sort()[0];
+  const fideLine = rating
+    ? `FIDE reitings ${rating}.`
+    : path && (path.counted.length || path.disregarded.length || nextRated)
+      ? `${Math.min(path.counted.length, FIDE_MIN_GAMES)} no ${FIDE_MIN_GAMES} partijām pret reitingotiem${nextRated ? ` · nākamā iespēja ${formatDate(nextRated).slice(0, 5)}.` : "."}`
+      : "";
+  const rows = [
+    step && classLine ? { label: `Ceļš uz ${step.target} klasi`, text: classLine } : null,
+    fideLine ? { label: rating ? "FIDE" : "Ceļš uz FIDE reitingu", text: fideLine } : null,
+  ].filter((row): row is { label: string; text: string } => row != null);
+  if (!rows.length) return null;
+  return (
+    <div className="card grid divide-y divide-line px-4 py-1">
+      {rows.map((row) => (
+        <button key={row.label} type="button" onClick={onOpen} className="flex w-full min-w-0 items-center gap-3 py-3 text-left">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm text-muted">{row.label}</span>
+            <span className="block font-medium">{row.text}</span>
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
+        </button>
+      ))}
+    </div>
   );
 }
 

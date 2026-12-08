@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatPoints, rigaInstant } from "@/lib/chess/parse";
-import { currentClass, nextClassStep, roundNorm } from "@/lib/chess/progress";
+import { currentClass, nextClassStep, normFor } from "@/lib/chess/progress";
 import type { Dossier } from "@/lib/chess/types";
 
 /* ---------- Hero: the page's first line on a day without a tournament ---------- */
@@ -12,10 +12,10 @@ export function Hero({ dossier }: { dossier: Dossier }) {
   // the federation's list of open tournaments is not his schedule.
   const next = dossier.tournaments
     .filter((t) => t.endDate && (t.startDate || t.endDate) > dossier.today)
-    .map((t) => ({ date: t.startDate || t.endDate, rounds: t.roundsScheduled }))
-    .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
-  // The entered tournament's own round count when it is published; 8 is the usual length otherwise.
-  const rounds = next?.rounds && next.rounds > 0 ? next.rounds : null;
+    .sort((a, b) => ((a.startDate || a.endDate) < (b.startDate || b.endDate) ? -1 : 1))[0];
+  // When that tournament can give the next class, the goal is said in its own points.
+  const norm = next ? normFor(next) : null;
+  const inNext = step && norm && norm.target === step.target && norm.remaining > 0 ? norm : null;
   return (
     <section className="min-w-0" aria-labelledby="hero-title">
       <h2 id="hero-title" className="display-xl">
@@ -31,8 +31,15 @@ export function Hero({ dossier }: { dossier: Dossier }) {
       </h2>
       {step ? (
         <p className="mt-3 max-w-xl text-lg text-muted">
-          Vajag {step.percent}% punktu vienā {step.tournamentFor} turnīrā: {rounds ?? 8} kārtās{rounds ? " (kā nākamajā turnīrā)" : ""} tie ir{" "}
-          {formatPoints(roundNorm((step.percent / 100) * (rounds ?? 8)))} punkti, vai arī jāizcīna 1. vieta.
+          {inNext ? (
+            <>
+              Nākamajā turnīrā: <strong className="font-semibold text-ink">{formatPoints(inNext.needed)} no {inNext.remaining}</strong> vai 1. vieta.
+            </>
+          ) : (
+            <>
+              {step.tournamentFor[0].toUpperCase() + step.tournamentFor.slice(1)} turnīrā jāsavāc vismaz {step.percent}% punktu vai jāuzvar.
+            </>
+          )}
         </p>
       ) : null}
     </section>
