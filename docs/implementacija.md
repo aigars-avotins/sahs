@@ -7,6 +7,7 @@ Publiskā lapa ir Cloudflare Worker. Pārlūks nesaņem chess-results sīkdatnes
 | Fails | Loma |
 | --- | --- |
 | `src/components/valters-app.tsx` | Četras sadaļas, galvene, partiju rindas, nākamās partijas bloks |
+| `src/components/stats-rounds.tsx` | Statistikas atziņa par turnīra pusēm un grafiks “Pa kārtām” |
 | `src/lib/chess/scrape.server.ts` | Meklēšana pēc FIDE, turnīru kartītes, izloze, pretinieka kopsavilkums |
 | `src/lib/chess/parse.ts` | HTML pārveidošana par turnīriem, partijām un izlozes rindu |
 | `src/lib/chess/types.ts` | `Tournament`, `NextGame`, `OpponentGlance` |
@@ -47,7 +48,7 @@ Lapa un datu pieprasījumi glabājas Cloudflare malas kešā 10 s. Atslēgā ir 
 
 ## Bez interneta
 
-`public/sw.js` tiek reģistrēts katrā apmeklējumā (`keepOfflineCopy`). Lapa (`/`) nāk no tīkla; kopija tiek saglabāta pēc katras veiksmīgas ielādes. Bez tīkla, ar `5xx` vai ja serveris neatbild 12 s (ilgāk par servera 10 s gaidīšanu uz atjaunošanu), tiek rādīta saglabātā kopija. `/assets/` faili nāk no keša (nosaukumi mainās ar katru būvējumu), pārējie pastāvīgie faili no keša ar atjaunošanu fonā; glabā ne vairāk kā 80 failus. Katrā apmeklējumā lapa nosūta service worker jau ielādēto failu sarakstu, lai saglabātos arī pirmais apmeklējums. Servera funkcijas un `/push/` netiek kešotas. Ja dati ir veci, lapa pati atjauno vienreiz: pēc ielādes, atgriežoties cilnē vai atgūstot savienojumu (turnīra laikā, ja dati vecāki par 2 min, citādi par 70 min); taimera nav.
+`public/sw.js` tiek reģistrēts katrā apmeklējumā (`keepOfflineCopy`). Lapa (`/`) nāk no tīkla; kopija tiek saglabāta pēc katras veiksmīgas ielādes. Bez tīkla, ar `5xx` vai ja serveris neatbild 3 s (vājš Wi-Fi turnīra zālē), tiek rādīta saglabātā kopija; vēlā atbilde to aizstāj nākamajai reizei, un atvērtā lapa pati prasa svaigus datus (sk. zemāk). `/assets/` faili nāk no keša (nosaukumi mainās ar katru būvējumu), pārējie pastāvīgie faili no keša ar atjaunošanu fonā; glabā ne vairāk kā 80 failus. Katrā apmeklējumā lapa nosūta service worker jau ielādēto failu sarakstu, lai saglabātos arī pirmais apmeklējums. Servera funkcijas un `/push/` netiek kešotas. Ja dati ir veci, lapa pati atjauno vienreiz: pēc ielādes, atgriežoties cilnē vai atgūstot savienojumu (turnīra laikā, ja dati vecāki par 2 min, citādi par 70 min); taimera nav.
 
 ## Paziņojumi ar aizvērtu lapu
 

@@ -243,13 +243,15 @@ export const PHASE_GAP = 15;
 export const PHASE_MIN_GAMES = 6;
 
 /** The halves differ clearly: which one went better, and both rates. Null when they do not. */
-export function phaseFinding(tournaments: Tournament[]): { better: "first" | "second"; first: number; second: number } | null {
+export function phaseFinding(
+  tournaments: Tournament[],
+): { better: "first" | "second"; first: number; second: number; firstGames: number; secondGames: number } | null {
   const halves = halvesSplit(tournaments);
   if (halves.first.games < PHASE_MIN_GAMES || halves.second.games < PHASE_MIN_GAMES) return null;
   const first = rateOf(halves.first) ?? 0;
   const second = rateOf(halves.second) ?? 0;
   if (Math.abs(second - first) < PHASE_GAP) return null;
-  return { better: second > first ? "second" : "first", first, second };
+  return { better: second > first ? "second" : "first", first, second, firstGames: halves.first.games, secondGames: halves.second.games };
 }
 
 /** Games on the first quarter of the boards (where the leaders play) against the rest. */

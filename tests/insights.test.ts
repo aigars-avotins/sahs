@@ -65,7 +65,7 @@ test("the halves are a finding only with enough games and a clear gap", () => {
   const results = (first: GameResult[], second: GameResult[]) => [...first, ...second].map((result, index) => game(index + 1, result));
   const one = tournament("a", "2026-01-01", results(["loss", "loss", "win"], ["win", "win", "win"]));
   const two = tournament("b", "2026-02-01", results(["loss", "draw", "win"], ["win", "win", "draw"]));
-  assert.deepEqual(phaseFinding([one, two]), { better: "second", first: 42, second: 92 });
+  assert.deepEqual(phaseFinding([one, two]), { better: "second", first: 42, second: 92, firstGames: 6, secondGames: 6 });
   assert.equal(phaseFinding([one]), null, "3 games per half are too few");
   const even = tournament("c", "2026-03-01", results(["win", "loss", "win"], ["loss", "win", "win"]));
   assert.equal(phaseFinding([even, even]), null, "no clear gap");

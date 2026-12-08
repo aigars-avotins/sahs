@@ -2,8 +2,9 @@
  * The page's service worker: an offline copy of the page and pairing notifications.
  *
  * - The page ("/") comes from the network first, so online it is always the current one. Offline,
- *   on a server error, or when the server has not answered within NAV_TIMEOUT, the last good copy
- *   is shown instead; its data carries its own time, and the page says it is old.
+ *   on a server error, or when the server has not answered within NAV_TIMEOUT (weak venue Wi-Fi),
+ *   the last good copy is shown instead; its data carries its own time, the page asks for fresh data
+ *   once it is open (useCatchUp), and the slow answer still replaces the copy for next time.
  * - Build files (/assets/, names change with every build) come from the cache first; the few fixed
  *   files are shown from the cache and refreshed in the background. At most MAX_FILES are kept.
  * - Server functions and /push/ are never touched.
@@ -12,8 +13,8 @@
 const PAGES = "valters-pages-v1";
 const FILES = "valters-files-v1";
 const MAX_FILES = 80;
-/** Longer than the server's own 10 s wait for a due refresh, so a slow refresh never swaps in an older copy. */
-const NAV_TIMEOUT = 12000;
+/** A blank screen longer than this is worse than an older page that says how old it is. */
+const NAV_TIMEOUT = 3000;
 const FIXED = new Set(["/bg.jpg", "/favicon.svg", "/icon-192.png", "/apple-touch-icon.png", "/manifest.webmanifest"]);
 const TAG = "valters-next";
 

@@ -24,13 +24,15 @@ export function Hero({ dossier }: { dossier: Dossier }) {
   // the federation's list of open tournaments is not his schedule.
   const next = dossier.tournaments
     .filter((t) => t.endDate && (t.startDate || t.endDate) > dossier.today)
-    .map((t) => ({ name: t.name, date: t.startDate || t.endDate }))
+    .map((t) => ({ name: t.name, date: t.startDate || t.endDate, rounds: t.roundsScheduled }))
     .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
   const fide = fidePath(dossier.tournaments, dossier.today);
   const year = dossier.today.slice(0, 4);
   const thisYear = dossier.tournaments.filter((t) => t.endDate.startsWith(year) && t.games.some((g) => g.score != null));
   const games = thisYear.flatMap((t) => t.games).filter(isPlayed).length;
   const best = bestPlace(thisYear);
+  // The entered tournament's own round count when it is published; 8 is the usual length otherwise.
+  const rounds = next?.rounds && next.rounds > 0 ? next.rounds : null;
   return (
     <section className="pt-1 pb-2" aria-labelledby="hero-title">
       <p className="readout text-pine">
@@ -49,8 +51,8 @@ export function Hero({ dossier }: { dossier: Dossier }) {
       </h2>
       {step ? (
         <p className="mt-3 max-w-xl text-lg text-muted">
-          Vajag {step.percent}% punktu vienā {step.tournamentFor} turnīrā: 8 kārtās tie ir {formatPoints(roundNorm((step.percent / 100) * 8))}{" "}
-          punkti, vai arī jāizcīna 1. vieta.
+          Vajag {step.percent}% punktu vienā {step.tournamentFor} turnīrā: {rounds ?? 8} kārtās{rounds ? " (kā nākamajā turnīrā)" : ""} tie ir{" "}
+          {formatPoints(roundNorm((step.percent / 100) * (rounds ?? 8)))} punkti, vai arī jāizcīna 1. vieta.
         </p>
       ) : null}
       <dl className="mt-5 grid grid-cols-3 gap-2">

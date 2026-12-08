@@ -10,7 +10,7 @@ Spēlētājs: Valters Avotiņš, FIDE 11662255, klubs Rīgas Mats/A.Tihomirovs. 
 
 Aktuālais rāda notiekošo turnīru; ja tāda nav, tuvāko gaidāmo un pēdējo noslēgušos. Turnīra kartē: statusu, nosaukumu, datumu un vietu, punktus un vietu no dalībnieku skaita. Ja izloze ir publicēta, visredzamāk jābūt galdiņam, krāsai un kārtas sākuma laikam (ar “pēc N min”, ja chess-results dod datumu), tad pretiniekam. Ja pāra vēl nav, ir gaidīšanas stāvoklis. Turnīram, kurā vēl nav neviena rezultāta, vieta un punkti netiek rādīti. Poga “Paziņot telefonā” ir pašā nākamās partijas vai gaidīšanas kartē. Nākamā partija netiek atkārtota: zaļā josla galvenē Aktuālajā parādās tikai tad, kad nākamās partijas karte ir aizritināta, un turnīra kartē nav teikuma “Nākamā: …”; partiju sarakstā nākamā kārta ir iezīmēta ar “Nākamā”.
 
-Ja neviens turnīrs nenotiek, Aktuālais sākas ar sezonas kopsavilkumu: nākamās klases mērķis (“…8 kārtās tie ir 6 punkti, vai arī jāizcīna 1. vieta.”) un rādītāji Nākamais, FIDE un Labākā. “Labākā” ir oficiālā vieta (chess-results “Rk.”), nevis dalītās vietas labākais gals; ja oficiālās vietas nav, ir “—”. Pēc tam nāk jaunākā turnīra karte, tad sezonas ceļš (“Valtera ceļš”), nākamie turnīri, klases un FIDE kartes. Noteikumu skaidrojumi ir aizvērtā rindā “Kā tas rēķināts”.
+Ja neviens turnīrs nenotiek, Aktuālais sākas ar sezonas kopsavilkumu: nākamās klases mērķis (“…7 kārtās (kā nākamajā turnīrā) tie ir 5½ punkti, vai arī jāizcīna 1. vieta.”; kārtu skaits no nākamā turnīra, kurā Valters pieteikts, ja tas publicēts, citādi 8) un rādītāji Nākamais, FIDE un Labākā. “Labākā” ir oficiālā vieta (chess-results “Rk.”), nevis dalītās vietas labākais gals; ja oficiālās vietas nav, ir “—”. Pēc tam nāk jaunākā turnīra karte, tad sezonas ceļš (“Valtera ceļš”), nākamie turnīri, klases un FIDE kartes. Noteikumu skaidrojumi ir aizvērtā rindā “Kā tas rēķināts”.
 
 Brīvā kārta klases normā neskaitās, tāpat kā uzvara bez spēles; LŠF noteikumos par brīvajām kārtām nekas nav teikts. Ja tās ieskaitīšana mainītu normas iznākumu, pie normas ir piezīme, ka vērts pajautāt trenerim.
 
@@ -24,7 +24,7 @@ Ja kārtu skaits nav publicēts, lapa neraksta, ka visas kārtas ir nospēlētas
 
 Statistika skaita tikai nospēlētās partijas: uzvaras/zaudējumi bez spēles un brīvās kārtas tajā neieskaitās (partiju sarakstā tās ir ar “+”, “−” vai “Brīva kārta”, statistikas apakšā ir piezīme ar to skaitu). Statistikā ir tie paši gada un tempa filtri kā Turnīros, un tie maina visu sadaļu. Secība:
 
-- atziņa pirmajā rindā, ja turnīra pirmā un otrā puse atšķiras vismaz par 15 procentpunktiem un katrā pusē ir vismaz 6 partijas: “Turnīra otrajā pusē Valters gūst vairāk punktu: 73% pret 46% pirmajā.”;
+- atziņa pirmajā rindā, ja turnīra pirmā un otrā puse atšķiras vismaz par 15 procentpunktiem un katrā pusē ir vismaz 6 partijas: “Līdz šim turnīra otrajā pusē Valters guvis vairāk punktu: 73% pret 46% pirmajā.”, zem tā partiju skaits katrā pusē un piebilde, ka aina vēl var mainīties;
 - kopsavilkums: punktu procents, forma (pēdējās 10 partijas, garākā uzvaru sērija, pašreizējā sērija no 2) un labākā vieta;
 - “Pa kārtām”: punktu procents katrā kārtas numurā (visu turnīru 1. kārtas kopā un tā tālāk); stabiņš ar mazāk nekā 3 partijām ir bālāks; pieskaroties redzami punkti un pretinieku vidējie punkti turnīra beigās (tikai no noslēgušiem turnīriem); zem tā teikums, vai otrajā pusē pretinieki bija vājāki; tie paši skaitļi tabulā;
 - “Visas partijas”: katra partija kā lauciņš, sagrupēts pa turnīriem, vecākā kreisajā pusē; pieskaroties redzams turnīrs, kārta, krāsa un pretinieks;
