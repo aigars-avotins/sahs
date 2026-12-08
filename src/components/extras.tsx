@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { CalendarPlus, CheckCircle2, Clock, ExternalLink, Share2, Target } from "lucide-react";
-import { formatDate, formatPoints, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
+import { formatDate, formatPoints, shortTournamentName, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
 import { safeStorage } from "@/lib/storage";
 import { chessResultsHref } from "@/lib/chess/source-url";
 import {
@@ -105,7 +105,7 @@ export function ClassCard({ dossier }: { dossier: Dossier }) {
                 {norm.target}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{tournament.name.replace(/[“”]/g, "").replace(/\s*\(\d{2}\.\d{2}\.\d{4}\)\s*$/, "")}</span>
+                <span className="line-clamp-2 font-medium">{shortTournamentName(tournament.name)}</span>
                 <span className="text-muted">
                   {formatDate(tournament.endDate)} · {formatPoints(norm.points)} no {norm.played}
                   {norm.remaining === 0 && tournament.roundsScheduled && norm.played < tournament.roundsScheduled ? " nospēlētām" : ""} · {normSentence(norm).split(". ").slice(1).join(". ")}
@@ -308,47 +308,59 @@ function downloadIcs(row: Upcoming) {
 }
 
 export function UpcomingList({ dossier }: { dossier: Dossier }) {
-  const entered = dossier.tournaments.filter((t) => t.endDate && (t.startDate || t.endDate) > dossier.today);
-  const rows = dossier.upcoming;
-  if (!rows.length && !entered.length) return null;
+  // Entered and open tournaments in one list, nearest first.
+  const items = [
+    ...dossier.tournaments
+      .filter((t) => t.endDate && (t.startDate || t.endDate) > dossier.today)
+      .map((tournament) => ({ date: tournament.startDate || tournament.endDate, tournament, row: null })),
+    ...dossier.upcoming.map((row) => ({ date: row.startDate, tournament: null, row })),
+  ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.tournament ? -1 : 1));
+  if (!items.length) return null;
   return (
     <section id="nakamie" data-reveal className={`${box} scroll-mt-28`}>
       <h3 className="text-xl">Nākamie turnīri</h3>
-      <p className="mt-1 text-sm text-muted">Valtera līmenim no chess-results Latvijas saraksta.</p>
+      <p className="mt-1 text-sm text-muted">Valtera līmenim no chess-results Latvijas saraksta, tuvākie augšā.</p>
       <ul className="mt-3 grid grid-cols-1 gap-3">
-        {entered.map((tournament) => (
-          <li key={tournament.id} className="text-sm">
-            <span className="mr-2 rounded-full bg-pine px-2 py-0.5 text-xs font-medium text-white">Pieteikts</span>
-            <span className="font-medium">{tournament.name.replace(/[“”]/g, "").replace(/\s*\(\d{2}\.\d{2}\.\d{4}\)\s*$/, "")}</span>
-            <span className="block text-muted tabular-nums">{formatDate(tournament.startDate || tournament.endDate)}</span>
-            <a className="inline-flex h-9 items-center gap-1 font-medium text-pine" href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
-              chess-results <ExternalLink className="size-3.5" aria-hidden />
-            </a>
-          </li>
-        ))}
-        {rows.map((row) => (
-          <li key={row.id} className="text-sm">
-            <span className="mr-2 rounded-full bg-bg-deep px-2 py-0.5 text-xs font-medium text-muted">Nav pieteikts</span>
-            {row.fideRated ? <span className="mr-2 rounded-full bg-pine-soft px-2 py-0.5 text-xs font-medium text-pine">FIDE reitings</span> : null}
-            <span className="font-medium">{row.name.replace(/[“”]/g, "").replace(/\s*\(\d{2}\.\d{2}\.\d{4}\)\s*$/, "")}</span>
-            <span className="block text-muted">
-              <span className="tabular-nums">
-                {formatDate(row.startDate)}
-                {row.endDate && row.endDate !== row.startDate ? `–${formatDate(row.endDate)}` : ""}
+        {items.map(({ tournament, row }) =>
+          tournament ? (
+            <li key={tournament.id} className="text-sm">
+              <span className="mr-2 rounded-full bg-pine px-2 py-0.5 text-xs font-medium text-white">Pieteikts</span>
+              <span className="font-medium">{shortTournamentName(tournament.name)}</span>
+              <span className="block text-muted">
+                <span className="tabular-nums">
+                  {formatDate(tournament.startDate || tournament.endDate)}
+                  {tournament.startDate && tournament.endDate !== tournament.startDate ? `–${formatDate(tournament.endDate)}` : ""}
+                </span>
+                {tournament.roundsScheduled ? ` · ${tournament.roundsScheduled} kārtas` : ""}
               </span>
-              {row.rounds ? ` · ${row.rounds} kārtas` : ""}
-              {row.location ? ` · ${row.location}` : ""}
-            </span>
-            <span className="mt-1 flex flex-wrap gap-x-4">
-              <a className="inline-flex h-9 items-center gap-1 font-medium text-pine" href={chessResultsHref(row.url)} target="_blank" rel="noreferrer">
+              <a className="inline-flex h-9 items-center gap-1 font-medium text-pine" href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
                 chess-results <ExternalLink className="size-3.5" aria-hidden />
               </a>
-              <button type="button" className="inline-flex h-9 items-center gap-1 font-medium text-pine" onClick={() => downloadIcs(row)}>
-                <CalendarPlus className="size-4" aria-hidden /> Kalendārā
-              </button>
-            </span>
-          </li>
-        ))}
+            </li>
+          ) : row ? (
+            <li key={row.id} className="text-sm">
+              <span className="mr-2 rounded-full bg-bg-deep px-2 py-0.5 text-xs font-medium text-muted">Nav pieteikts</span>
+              {row.fideRated ? <span className="mr-2 rounded-full bg-pine-soft px-2 py-0.5 text-xs font-medium text-pine">FIDE reitings</span> : null}
+              <span className="font-medium">{shortTournamentName(row.name)}</span>
+              <span className="block text-muted">
+                <span className="tabular-nums">
+                  {formatDate(row.startDate)}
+                  {row.endDate && row.endDate !== row.startDate ? `–${formatDate(row.endDate)}` : ""}
+                </span>
+                {row.rounds ? ` · ${row.rounds} kārtas` : ""}
+                {row.location ? ` · ${row.location}` : ""}
+              </span>
+              <span className="mt-1 flex flex-wrap gap-x-4">
+                <a className="inline-flex h-9 items-center gap-1 font-medium text-pine" href={chessResultsHref(row.url)} target="_blank" rel="noreferrer">
+                  chess-results <ExternalLink className="size-3.5" aria-hidden />
+                </a>
+                <button type="button" className="inline-flex h-9 items-center gap-1 font-medium text-pine" onClick={() => downloadIcs(row)}>
+                  <CalendarPlus className="size-4" aria-hidden /> Kalendārā
+                </button>
+              </span>
+            </li>
+          ) : null,
+        )}
       </ul>
     </section>
   );
@@ -434,7 +446,7 @@ async function shareImage(name: string, tournament: Tournament): Promise<"shared
   ctx.fillText(name, 80, 140);
   ctx.fillStyle = "#ffffff";
   ctx.font = `600 64px ${serif}`;
-  const title = tournament.name.replace(/[“”]/g, "").replace(/\s*\(\d{2}\.\d{2}\.\d{4}\)\s*$/, "");
+  const title = shortTournamentName(tournament.name);
   const words = title.split(/\s+/);
   let line = "";
   let y = 240;

@@ -7,7 +7,7 @@ Publiskā lapa ir Cloudflare Worker. Pārlūks nesaņem chess-results sīkdatnes
 | Fails | Loma |
 | --- | --- |
 | `src/components/valters-app.tsx` | Piecas sadaļas (arī “Tuvākie” — `NearView`), sadaļu josla (`SideNav`: kreisā ikonu josla / apakšējā josla telefonā), galvene, Aktuālā trīs paneļi, partiju rindas, nākamās partijas bloks |
-| `src/components/panels.tsx` | Aktuālā paneļi: nākamā turnīra kalendāra lapiņa, mēneša kalendārs, sezonas skaitļi un stabiņi “Turnīrs pēc turnīra” |
+| `src/components/panels.tsx` | Aktuālā paneļi: nākamā turnīra kalendāra lapiņa (rāda vidējais panelis), mēneša kalendārs, sezonas skaitļi un stabiņi “Turnīrs pēc turnīra” |
 | `src/components/hero.tsx` | Mērķa teikums, kārtas atskaite |
 | `src/components/stats-rounds.tsx` | Statistikas atziņa par turnīra pusēm un grafiks “Pa kārtām” |
 | `src/lib/chess/scrape.server.ts` | Meklēšana pēc FIDE, turnīru kartītes, izloze, pretinieka kopsavilkums |
@@ -35,7 +35,7 @@ Visi aprēķini ir `src/lib/chess/progress.ts`, attēlojums `src/components/extr
 - **Pirmais FIDE reitings (ātrais šahs).** FIDE Rapid and Blitz Rating Regulations (spēkā no 01.03.2024): vismaz 5 partijas pret reitingotiem 26 mēnešos (6.1.4), Ra ar diviem 1800 pretiniekiem un neizšķirtiem (7.2.3), Ru = Ra + dp, ne vairāk kā 2200 (7.2.4), publicē no 1400; nulle pirmajā turnīrā neskaitās (7.2.2). Reitinga turnīrs = turnīra lapā “Rating international” vai FIDE-Event-ID.
 - **Dalītā vieta un papildrādītāji** no turnīra tabulas (`parsePlacing`); turnīra laikā arī “ar uzvaru / neizšķirtu” pēc pašreizējiem punktiem.
 - **Dienas grafiks** no “Playing schedule” (`art=14`), beigu laiks = pēdējās kārtas sākums + aptuvenais partijas ilgums no laika kontroles.
-- **Nākamie turnīri** no `fed.aspx?fed=LAT`, filtrēti pēc Valtera klases līmeņa; “Pieteikts”, ja turnīrs jau ir viņa meklēšanas rezultātos; `.ics` kalendāram.
+- **Nākamie turnīri** no `fed.aspx?fed=LAT`, filtrēti pēc Valtera klases līmeņa; “Pieteikts”, ja turnīrs jau ir viņa meklēšanas rezultātos; pieteiktie un nepieteiktie vienā sarakstā pēc sākuma datuma; `.ics` kalendāram. Nosaukumiem sarakstos (`shortTournamentName`) noņem pēdiņas un datumu beigās, arī bez iekavām.
 - **Sērijas** (piemēram, “Build Your Dreams” posmi) grupētas pēc nosaukuma sākuma.
 - **Rezultāta attēls** (1080×1350 PNG, `navigator.share` vai lejupielāde).
 - **Pretinieka diena**: viņa šī turnīra rezultāti un kopīgie pretinieki ar Valteru.

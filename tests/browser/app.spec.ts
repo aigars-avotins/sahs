@@ -99,6 +99,9 @@ test("quiet day: hero sentence, official best place, panels in order, rules fold
     const calendar = await page.getByRole("heading", { name: "Kalendārs" }).boundingBox();
     const season = await page.getByRole("heading", { name: "Sezona" }).boundingBox();
     expect(goal && calendar && season && goal.y < calendar.y && calendar.y < season.y, "main panel, then calendar, then season").toBe(true);
+    // The next tournament sits in the main panel, above the calendar.
+    const next = await page.getByText("Nākamais turnīrs", { exact: true }).boundingBox();
+    expect(next && calendar && goal && next.y > goal.y && next.y < calendar.y, "next tournament before the calendar").toBe(true);
     await expect(page.getByRole("heading", { name: /^Rīgas turnīrs/ })).toHaveCount(0);
     const how = page.locator("details", { has: page.getByText("Kā tas rēķināts", { exact: true }) });
     expect(await how.count()).toBeGreaterThan(0);

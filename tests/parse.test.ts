@@ -169,3 +169,10 @@ test("round-robin card (no board column) and its all-rounds pairing page", () =>
   assert.equal(seat?.color, round2.color);
   assert.equal(parseRoundPairing(fixture("corpus-rr-round"), "1", 1, "url", card.name)?.opponent, "brīvs");
 });
+
+test("shortTournamentName drops quotes and a trailing date", async () => {
+  const { shortTournamentName } = await import("../src/lib/chess/parse");
+  assert.equal(shortTournamentName("“Build Your Dreams”- 3. posms (28.11.2026)"), "Build Your Dreams- 3. posms");
+  assert.equal(shortTournamentName("Toms Kantāns Blitz - III sporta klase un augstāk 19.12.2026."), "Toms Kantāns Blitz - III sporta klase un augstāk");
+  assert.equal(shortTournamentName("Junioru Kauss - III - 2027 (02.–03.01.27) 3.sp.kl."), "Junioru Kauss - III - 2027 (02.–03.01.27) 3.sp.kl.");
+});

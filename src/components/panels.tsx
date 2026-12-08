@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { formatDate, formatPoints, isPlayed } from "@/lib/chess/parse";
+import { formatDate, formatPoints, isPlayed, shortTournamentName } from "@/lib/chess/parse";
 import { bestPlace } from "@/lib/chess/progress";
 import { scoreRate } from "@/lib/chess/stats";
 import type { Dossier, Tournament } from "@/lib/chess/types";
@@ -35,7 +35,7 @@ function spanDays(start: string, end: string): string[] {
   return out;
 }
 
-const tidy = (name: string) => name.replace(/[“”"]/g, "").replace(/\s*\(\d{2}\.\d{2}\.\d{4}\)\s*$/, "");
+const tidy = shortTournamentName;
 
 /** Tournaments Valters is entered in that have not started yet, nearest first. */
 function enteredAhead(dossier: Dossier): Tournament[] {
@@ -50,7 +50,7 @@ const MONTHS_SHORT = ["janv.", "febr.", "marts", "apr.", "maijs", "jūn.", "jūl
  * The next tournament he is entered in: a calendar-page tile with its date, how far away it is,
  * the weekday and, once chess-results publishes the timetable, when round 1 starts.
  */
-function NextCard({ dossier }: { dossier: Dossier }) {
+export function NextCard({ dossier }: { dossier: Dossier }) {
   const next = enteredAhead(dossier)[0];
   const date = next ? next.startDate || next.endDate : "";
   const day = date ? new Date(`${date}T12:00:00Z`) : null;
@@ -214,7 +214,6 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
 export function CalendarPanel({ dossier }: { dossier: Dossier }) {
   return (
     <div className="grid">
-      <NextCard dossier={dossier} />
       <MonthCalendar dossier={dossier} />
     </div>
   );
@@ -273,7 +272,7 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
         <h3 id="season-bars" className="text-base">
           Turnīrs pēc turnīra
         </h3>
-        <p className="mt-0.5 text-sm text-muted">Punkti no kārtu skaita katrā turnīrā, vecākais kreisajā pusē. Pieskaries stabiņam.</p>
+        <p className="mt-0.5 text-sm text-muted">Punkti no kārtu skaita katrā turnīrā, vecākais kreisajā pusē. Tumšie stabiņi — 75% vai vairāk. Pieskaries stabiņam.</p>
         <div className="relative mt-4 h-32">
           <div aria-hidden className="absolute inset-x-0 top-1/4 border-t border-dashed border-line" />
           <span aria-hidden className="absolute right-0 bg-surface pl-1 text-[11px] text-muted" style={{ top: "calc(25% - 0.6rem)" }}>
@@ -294,7 +293,11 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
                   className="group relative flex h-full min-w-0 flex-1 items-end"
                 >
                   <span
-                    className={"block w-full rounded-t-[6px] rounded-b-[2px] transition-opacity " + (on ? "bg-chart" : "bg-chart opacity-55 group-hover:opacity-80")}
+                    className={
+                      "block w-full rounded-t-[6px] rounded-b-[2px] transition-shadow " +
+                      (bar.share >= 75 ? "bg-chart " : "bg-chart-soft ") +
+                      (on ? "ring-2 ring-ink ring-offset-2 ring-offset-surface" : "group-hover:ring-1 group-hover:ring-line")
+                    }
                     style={{ height: `${Math.max(4, bar.share)}%` }}
                   />
                 </button>
@@ -304,7 +307,7 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
         </div>
         <div aria-hidden className="mt-1 flex gap-1.5 text-center text-[10px] text-muted tabular-nums">
           {bars.map((bar) => (
-            <span key={bar.t.id} className="min-w-0 flex-1 truncate">
+            <span key={bar.t.id} className={"min-w-0 flex-1 truncate" + (picked?.t.id === bar.t.id ? " font-semibold text-ink" : "")}>
               {bar.t.endDate ? `${bar.t.endDate.slice(8, 10)}.${bar.t.endDate.slice(5, 7)}.` : ""}
             </span>
           ))}

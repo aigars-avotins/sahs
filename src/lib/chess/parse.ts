@@ -96,6 +96,14 @@ export function formatPoints(value: number | null): string {
   return value.toFixed(1).replace(".", ",");
 }
 
+/** A tournament name for lists: no typographic quotes and no trailing date ("… (19.12.2026)" or "… 19.12.2026."). */
+export function shortTournamentName(name: string): string {
+  return name
+    .replace(/[“”"]/g, "")
+    .replace(/\s*\(?\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})\)?\.?\s*$/, "")
+    .trim();
+}
+
 export function formatDate(value: string): string {
   const match = value.match(/^(\d{4})[./-](\d{2})[./-](\d{2})/);
   if (!match) return value || "—";

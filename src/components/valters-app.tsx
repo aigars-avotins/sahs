@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { Rook } from "@/components/rook";
 import { Hero, RoundClock } from "@/components/hero";
-import { CalendarPanel, SeasonNumbers } from "@/components/panels";
+import { CalendarPanel, NextCard, SeasonNumbers } from "@/components/panels";
 import { PhaseHeadline, RoundChart } from "@/components/stats-rounds";
 import { flashTo, useReveals } from "@/lib/motion";
 import { ClassCard, FideCard, GoalLine, NormLine, OppDay, PlaceShare, SeriesCard, ShareButton, Timetable, UpcomingList, WinProjection } from "@/components/extras";
@@ -745,6 +745,8 @@ function CurrentView({
             featured
           />
         ))}
+        {/* The next tournament he is entered in comes first on a phone, right under the goal. */}
+        <NextCard dossier={dossier} />
         {latest ? (
           <button type="button" onClick={onOpenNear} className="card flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left">
             <span className="min-w-0 flex-1">
