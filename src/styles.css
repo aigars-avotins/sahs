@@ -168,6 +168,30 @@ html[data-theme="dark"] .card {
     padding: 1.6rem 1.4rem;
   }
 }
+/* Calendar: days of a tournament Valters is entered in. A green tint, distinct from the card in
+   both themes (the plain deep-ground colour vanished on the dark card). */
+.cal-entered {
+  background: #cfe3d8;
+  color: var(--color-ink);
+}
+.cal-entered-dot {
+  background: var(--color-pine);
+}
+.cal-today {
+  background: var(--color-pine);
+  color: #fff;
+}
+html[data-theme="dark"] .cal-today {
+  background: #8fceb0;
+  color: #0f1a15;
+}
+html[data-theme="dark"] .cal-entered {
+  background: #2f5c48;
+  color: #f2f6f4;
+}
+html[data-theme="dark"] .cal-entered-dot {
+  background: #8fceb0;
+}
 .panel-title {
   font-size: 1.75rem;
   line-height: 1.1;

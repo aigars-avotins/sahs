@@ -175,9 +175,9 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
                   const mark = marks.get(cell.iso);
                   const today = cell.iso === dossier.today;
                   const look = today
-                    ? "bg-pine text-white font-semibold"
+                    ? "cal-today font-semibold"
                     : mark?.kind === "entered"
-                      ? "bg-bg-deep font-semibold"
+                      ? "cal-entered font-semibold"
                       : cell.out
                         ? "text-muted/60"
                         : "";
@@ -187,7 +187,7 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
                       <span title={label || undefined} className={"relative mx-auto grid size-9 place-items-center rounded-[11px] text-[15px] " + look}>
                         {cell.day}
                         {mark && !today ? (
-                          <span aria-hidden className={"absolute bottom-1 size-1 rounded-full " + (mark.kind === "entered" ? "bg-pine" : "bg-muted/60")} />
+                          <span aria-hidden className={"absolute bottom-1 size-1 rounded-full " + (mark.kind === "entered" ? "cal-entered-dot" : "bg-muted/60")} />
                         ) : null}
                         {label ? <span className="sr-only">, {label}</span> : null}
                       </span>
@@ -201,10 +201,10 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
       </div>
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-muted">
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2.5 rounded-[3px] bg-pine" aria-hidden /> šodien
+          <span className="cal-today size-2.5 rounded-[3px]" aria-hidden /> šodien
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2.5 rounded-[3px] bg-bg-deep ring-1 ring-muted/40" aria-hidden /> Valtera turnīrs
+          <span className="cal-entered size-2.5 rounded-[3px]" aria-hidden /> Valtera turnīrs
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="size-1.5 rounded-full bg-muted/60" aria-hidden /> cits atvērts turnīrs
