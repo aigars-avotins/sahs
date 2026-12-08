@@ -6,11 +6,15 @@ Spēlētājs: Valters Avotiņš, FIDE 11662255, klubs Rīgas Mats/A.Tihomirovs. 
 
 ## Sadaļas
 
-Četras pārslēdzamas sadaļas: Aktuālais, Turnīri, Pretinieki, Statistika.
+Četras pārslēdzamas sadaļas: Aktuālais, Turnīri, Pretinieki, Statistika. No planšetes platuma tās ir ikonu josla lapas kreisajā malā (augšā tornis), telefonā — peldoša josla ekrāna apakšā ar ikonu un nosaukumu.
+
+Izskats: matēts zaļgani pelēks fons, uz tā nedaudz tumšāki paneļi un gandrīz balti kartes bez stingras malas. Lapas zaļā krāsa (#1e4a38) paliek akcenta krāsa. Virsraksti un teksts ir vienā bezserifu fontā (Outfit). Tumšajā tēmā tie paši paneļi tumšos toņos.
+
+Aktuālais ir trīs paneļi: “Kalendārs” (nākamais turnīrs, kurā Valters pieteikts, ar pulksteni, kas rāda pašreizējo laiku; mēneša kalendārs ar šodienu, Valtera turnīru dienām un citiem atvērtajiem turnīriem; nākamo turnīru saraksts), vidējais panelis (bez turnīra — mērķis un jaunākā turnīra karte, klases un FIDE kartes; turnīra dienā “Šodien” ar nākamās partijas karti un turnīra karti) un “Sezona” (punkti no iespējamajiem, labākā vieta, forma, paziņojumi un kopsavilkums). Platā ekrānā paneļi ir blakus, telefonā vispirms vidējais, tad kalendārs, tad sezona. Pārējās sadaļas ir vienā platā panelī.
 
 Aktuālais rāda notiekošo turnīru; ja tāda nav, tuvāko gaidāmo un pēdējo noslēgušos. Turnīra kartē: statusu, nosaukumu, datumu un vietu, punktus un vietu no dalībnieku skaita. Ja izloze ir publicēta, visredzamāk jābūt galdiņam, krāsai un kārtas sākuma laikam (ar “pēc N min”, ja chess-results dod datumu), tad pretiniekam. Ja pāra vēl nav, ir gaidīšanas stāvoklis. Turnīram, kurā vēl nav neviena rezultāta, vieta un punkti netiek rādīti. Poga “Paziņot telefonā” ir pašā nākamās partijas vai gaidīšanas kartē. Nākamā partija netiek atkārtota: zaļā josla galvenē Aktuālajā parādās tikai tad, kad nākamās partijas karte ir aizritināta, un turnīra kartē nav teikuma “Nākamā: …”; partiju sarakstā nākamā kārta ir iezīmēta ar “Nākamā”.
 
-Ja neviens turnīrs nenotiek, Aktuālais sākas ar sezonas kopsavilkumu: nākamās klases mērķis (“…7 kārtās (kā nākamajā turnīrā) tie ir 5½ punkti, vai arī jāizcīna 1. vieta.”; kārtu skaits no nākamā turnīra, kurā Valters pieteikts, ja tas publicēts, citādi 8) un rādītāji Nākamais, FIDE un Labākā. “Labākā” ir oficiālā vieta (chess-results “Rk.”), nevis dalītās vietas labākais gals; ja oficiālās vietas nav, ir “—”. Pēc tam nāk jaunākā turnīra karte, tad sezonas ceļš (“Valtera ceļš”: virs tā “N turnīri līdz šim”, zem tā kopējie punkti un nospēlētās partijas bez brīvkārtām un neierašanās), nākamie turnīri (arī pieteiktajiem saite uz chess-results; datums nosaukuma beigās netiek atkārtots), klases un FIDE kartes. Noteikumu skaidrojumi ir aizvērtā rindā “Kā tas rēķināts”.
+Ja neviens turnīrs nenotiek, Aktuālais sākas ar sezonas kopsavilkumu: nākamās klases mērķis (“…7 kārtās (kā nākamajā turnīrā) tie ir 5½ punkti, vai arī jāizcīna 1. vieta.”; kārtu skaits no nākamā turnīra, kurā Valters pieteikts, ja tas publicēts, citādi 8) un rādītāji Nākamais, FIDE un Labākā. “Labākā” ir oficiālā vieta (chess-results “Rk.”), nevis dalītās vietas labākais gals; ja oficiālās vietas nav, ir “—”. Pēc tam nāk jaunākā turnīra karte, klases un FIDE kartes; nākamie turnīri ir kalendāra panelī (arī pieteiktajiem saite uz chess-results; datums nosaukuma beigās netiek atkārtots). Noteikumu skaidrojumi ir aizvērtā rindā “Kā tas rēķināts”.
 
 Brīvā kārta klases normā neskaitās, tāpat kā uzvara bez spēles; LŠF noteikumos par brīvajām kārtām nekas nav teikts. Ja tās ieskaitīšana mainītu normas iznākumu, pie normas ir piezīme, ka vērts pajautāt trenerim.
 
@@ -59,7 +63,7 @@ Punktu gramatika: ½ un 1 ir “punkts”, no 2 ir “punkti”.
 
 ## Galvene
 
-Vārds ir galvenais. FIDE numurs un klubs ir vienā rindā tieši zem vārda. Torņa ikona (balts tornis uz lapas zaļā fona; tā pati arī pārlūka un sākuma ekrāna ikonā) pārlādē lapu un atver Aktuālo. Tornis rāda arī figūru krāsu un brauc pa “Valtera ceļu”. Tumšā skata poga ir augšējā labajā stūrī un nepārklāj vārdu. Ja tēma nav izvēlēta, tā seko telefona iestatījumam. Ritinot galvene sašaurinās līdz vārdam un pogām. “Dati pirms …” ir pie atjaunošanas pogas, nevis atsevišķā rindā lapas augšā. Ja nav interneta vai serveris neatbild, tur ir mākoņa ikona, un lapa saka, no kura brīža ir rādītie dati. Viena atjaunošana atjauno visas četras sadaļas.
+Vārds ir galvenais. FIDE numurs un klubs ir vienā rindā tieši zem vārda. Torņa ikona (balts tornis uz lapas zaļā fona; tā pati arī pārlūka un sākuma ekrāna ikonā) pārlādē lapu: telefonā tā ir galvenē, no planšetes platuma — sadaļu joslas augšā. Tornis rāda arī figūru krāsu. Tumšā skata poga ir augšējā labajā stūrī un nepārklāj vārdu. Ja tēma nav izvēlēta, tā seko telefona iestatījumam. Ritinot galvene sašaurinās līdz vārdam un pogām. “Dati pirms …” ir pie atjaunošanas pogas, nevis atsevišķā rindā lapas augšā. Ja nav interneta vai serveris neatbild, tur ir mākoņa ikona, un lapa saka, no kura brīža ir rādītie dati. Viena atjaunošana atjauno visas četras sadaļas.
 
 Paziņojuma teksts: ja paziņojumi ir ieslēgti, telefons paziņo, kad chess-results publicē nākamo pretinieku, arī tad, ja lapa ir aizvērta. iPhone tas strādā tikai tad, ja lapa pievienota sākuma ekrānam; pārlūkā bez Web Push lapa jātur atvērta. Lapas nosaukums ir “Valtera šaha statistika”.
 

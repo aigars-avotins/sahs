@@ -7,38 +7,6 @@
  * Here only the latin-ext file covers combining marks, so Latvian letters stay precomposed.
  */
 @font-face {
-  font-family: "Fraunces Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url("../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-ext-opsz-normal.woff2") format("woff2-variations");
-  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
-}
-@font-face {
-  font-family: "Fraunces Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url("../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-opsz-normal.woff2") format("woff2-variations");
-  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
-}
-@font-face {
-  font-family: "Fraunces Variable";
-  font-style: italic;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url("../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-ext-wght-italic.woff2") format("woff2-variations");
-  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
-}
-@font-face {
-  font-family: "Fraunces Variable";
-  font-style: italic;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url("../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-wght-italic.woff2") format("woff2-variations");
-  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
-}
-@font-face {
   font-family: "Outfit Variable";
   font-style: normal;
   font-display: swap;
@@ -58,14 +26,16 @@
 
 @theme {
   --font-sans: "Outfit Variable", "Avenir Next", "Segoe UI", sans-serif;
-  --font-display: "Fraunces Variable", "Iowan Old Style", "Palatino Linotype", serif;
-  /* Paper, not white: a warm stone ground with near-white cards on it. */
-  --color-bg: #f2eee6;
-  --color-bg-deep: #ebe5d9;
-  --color-surface: #fbf9f5;
-  --color-ink: #14241c;
-  --color-muted: #5c6b63;
-  --color-line: #ddd5c6;
+  /* One sans family for headings and text, like the panel layout it follows. */
+  --font-display: "Outfit Variable", "Avenir Next", "Segoe UI", sans-serif;
+  /* Frosted green-grey: panels a step darker than the page, near-white cards on the panels. */
+  --color-bg: #e9f0ec;
+  --color-bg-deep: #dbe5e0;
+  --color-panel: #e1e9e5;
+  --color-surface: #f8fbf9;
+  --color-ink: #15211b;
+  --color-muted: #5f6f67;
+  --color-line: #d2dcd7;
   --color-pine: #1e4a38;
   --color-pine-soft: #e7f2ec;
   --color-brass: #1e4a38;
@@ -101,19 +71,20 @@
   h2,
   h3 {
     font-family: var(--font-display);
-    font-weight: 650;
-    letter-spacing: -0.02em;
+    font-weight: 600;
+    letter-spacing: -0.015em;
     text-wrap: balance;
   }
 }
 
 html[data-theme="dark"] {
-  --color-bg: #101a16;
-  --color-bg-deep: #1a2822;
-  --color-surface: #17241e;
-  --color-ink: #f4f7f5;
-  --color-muted: #b7c6be;
-  --color-line: #2c443a;
+  --color-bg: #0e1613;
+  --color-bg-deep: #1d2b25;
+  --color-panel: #141f1a;
+  --color-surface: #1b2822;
+  --color-ink: #f2f6f4;
+  --color-muted: #b2c2ba;
+  --color-line: #2a3c34;
   --color-pine-soft: #24382e;
   --color-brass: #d7efe4;
   --color-loss: #e08a82;
@@ -138,7 +109,8 @@ html[data-theme="dark"] .bg-white\/95 {
 
 /* The weights the page was designed with (Google only served 560 and 650). */
 .font-display {
-  font-weight: 560;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .bg-piece {
@@ -161,37 +133,61 @@ html[data-theme="dark"] .bg-chart-soft {
   background-color: #4d7d66;
 }
 
+/* The page ground: a soft light from the top left over the frosted green-grey (no photo). */
 .page-veil {
-  background: rgb(255 255 255 / 0.1);
+  background:
+    radial-gradient(1100px 600px at 0 0, rgb(255 255 255 / 0.75), transparent 60%),
+    linear-gradient(160deg, #edf3f0, #d3dfd9);
 }
 
 html[data-theme="dark"] .page-veil {
-  background: rgb(8 14 11 / 0.86);
+  background:
+    radial-gradient(1100px 600px at 0 0, rgb(46 74 61 / 0.35), transparent 60%),
+    linear-gradient(160deg, #111b17, #0b120f);
+}
+
+/* Cards: near-white, no hard border, a soft lift. Panels: the frosted column they sit in. */
+.card {
+  border-radius: 24px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 16px 36px -24px rgb(30 74 56 / 0.4);
+}
+html[data-theme="dark"] .card {
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 36px -24px rgb(0 0 0 / 0.8);
+}
+.panel {
+  min-width: 0;
+  border-radius: 28px;
+  background: var(--color-panel);
+  padding: 1.25rem 1rem;
+}
+@media (min-width: 640px) {
+  .panel {
+    padding: 1.6rem 1.4rem;
+  }
+}
+.panel-title {
+  font-size: 1.75rem;
+  line-height: 1.1;
+  margin-bottom: 1.1rem;
 }
 
 
 /* ---------- Creative layer (2026-12): after the Scrolltide ai-studio house style ---------- */
 
-.page-veil {
-  background: rgb(242 238 230 / 0.82);
-}
-
 /* The one word doing the work, in an italic serif and the page's one accent. */
 .serif-word {
-  font-family: var(--font-display);
-  font-style: italic;
-  font-weight: 480;
+  font-style: normal;
   color: var(--color-pine);
-  letter-spacing: -0.01em;
 }
 html[data-theme="dark"] .serif-word {
   color: #8fceb0;
 }
 
 .display-xl {
-  font-size: clamp(2.5rem, 10vw, 5.25rem);
-  line-height: 0.95;
-  letter-spacing: -0.035em;
+  font-size: clamp(1.9rem, 7vw, 2.6rem);
+  line-height: 1.05;
+  letter-spacing: -0.025em;
 }
 .display-lg {
   font-size: clamp(2rem, 6vw, 3.5rem);
@@ -217,15 +213,19 @@ html[data-theme="dark"] .readout.text-pine {
 
 .tile {
   border-radius: 20px;
-  border: 1px solid var(--color-line);
   background: var(--color-surface);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 12px 28px -22px rgb(30 74 56 / 0.45);
   padding: 0.75rem 0.85rem;
   min-width: 0;
+}
+html[data-theme="dark"] .tile {
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 12px 28px -22px rgb(0 0 0 / 0.8);
 }
 .tile-value {
   margin-top: 0.35rem;
   font-family: var(--font-display);
-  font-size: clamp(1.3rem, 5.2vw, 2.25rem);
+  font-weight: 600;
+  font-size: clamp(1.3rem, 5.2vw, 2rem);
   line-height: 1;
   white-space: nowrap;
   letter-spacing: -0.02em;
@@ -280,71 +280,6 @@ html[data-theme="dark"] .readout.text-pine {
   }
 }
 
-/* The drawn route */
-.journey-node {
-  cursor: pointer;
-  outline: none;
-}
-.journey-dot {
-  fill: var(--color-surface);
-  stroke: var(--color-line);
-  stroke-width: 2.5;
-  transition: fill 300ms cubic-bezier(0.22, 1, 0.36, 1), stroke 300ms, r 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.journey-node[data-on="true"] .journey-dot {
-  fill: var(--color-pine);
-  stroke: var(--color-pine);
-}
-.journey-node:focus-visible .journey-dot,
-.journey-node:focus-visible .journey-goal {
-  stroke: var(--color-ink);
-  stroke-width: 3.5;
-}
-.journey-goal {
-  fill: var(--color-surface);
-  stroke: var(--color-pine);
-  stroke-width: 2.5;
-}
-.journey-gate {
-  fill: var(--color-pine);
-}
-.journey-gate-goal {
-  fill: var(--color-surface);
-  stroke: var(--color-pine);
-  stroke-width: 1.5;
-  stroke-dasharray: 3 3;
-}
-.journey-gate-text {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  fill: #fff;
-}
-.journey-gate-goal + .journey-gate-text {
-  fill: var(--color-pine);
-}
-.journey-label {
-  font-family: var(--font-display);
-  font-size: 17px;
-  fill: var(--color-muted);
-  transition: fill 300ms;
-}
-.journey-node[data-on="true"] .journey-label {
-  fill: var(--color-ink);
-}
-.journey-rider-halo {
-  fill: var(--color-pine);
-  opacity: 0.18;
-}
-html[data-theme="dark"] .journey-gate,
-html[data-theme="dark"] .journey-node[data-on="true"] .journey-dot {
-  fill: #8fceb0;
-  stroke: #8fceb0;
-}
-html[data-theme="dark"] .journey-gate-text {
-  fill: #0f1a15;
-}
 @media (prefers-reduced-motion: reduce) {
   [data-js] [data-reveal] {
     opacity: 1;
@@ -352,9 +287,7 @@ html[data-theme="dark"] .journey-gate-text {
     transition: none;
     animation: none;
   }
-  .pill,
-  .journey-dot,
-  .journey-label {
+  .pill {
     transition: none;
   }
 }

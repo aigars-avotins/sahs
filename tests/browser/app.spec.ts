@@ -67,7 +67,7 @@ test("unknown address shows a Latvian not-found page", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Lapa nav atrasta" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Uz sākumu" })).toBeVisible();
 });
-test("quiet day: hero sentence, official best place, newest tournament before the route, rules folded", async ({ page }) => {
+test("quiet day: hero sentence, official best place, panels in order, rules folded", async ({ page }) => {
   // The dev server reads this file on every request (tests/seed-visual.ts writes it at start).
   const file = ".cache/visual/source-v2.json";
   const original = await readFile(file, "utf8");
@@ -88,9 +88,11 @@ test("quiet day: hero sentence, official best place, newest tournament before th
     await expect(hero).toContainText("8 kārtās tie ir 6 punkti, vai arī jāizcīna 1. vieta.");
     await expect(hero.locator(".tile", { hasText: "Labākā" }).locator(".tile-value")).toHaveText("29.");
     await expect(page.getByText("Nākamā partija")).toHaveCount(0);
+    // On a phone the main panel (goal, newest tournament) comes before the calendar and the season.
     const card = await page.getByRole("heading", { name: /^Rīgas turnīrs/ }).first().boundingBox();
-    const route = await page.locator("#cels").boundingBox();
-    expect(card && route && card.y < route.y, "the newest tournament comes before the season route").toBe(true);
+    const calendar = await page.getByRole("heading", { name: "Kalendārs" }).boundingBox();
+    const season = await page.getByRole("heading", { name: "Sezona" }).boundingBox();
+    expect(card && calendar && season && card.y < calendar.y && calendar.y < season.y, "main panel, then calendar, then season").toBe(true);
     const how = page.locator("details", { has: page.getByText("Kā tas rēķināts", { exact: true }) });
     expect(await how.count()).toBeGreaterThan(0);
     for (const details of await how.all()) await expect(details).not.toHaveAttribute("open", /.*/);

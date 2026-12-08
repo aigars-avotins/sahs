@@ -20,7 +20,7 @@ import {
 import { sportClass } from "@/lib/chess/insights";
 import type { Dossier, Game, NextGame, Tournament, Upcoming } from "@/lib/chess/types";
 
-const box = "min-w-0 rounded-[28px] border border-line bg-surface p-4";
+const box = "min-w-0 card p-4";
 
 function pts(value: number | null | undefined): string {
   if (value == null) return "—";

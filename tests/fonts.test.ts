@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 test("only the latin-ext font subset covers combining marks", () => {
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
   const faces = [...css.matchAll(/@font-face\s*{([^}]*)}/g)].map((m) => m[1]);
-  assert.ok(faces.length >= 4);
+  assert.ok(faces.length >= 2);
   for (const face of faces) {
     const range = face.match(/unicode-range:\s*([^;]+);/)?.[1] ?? "";
     if (/-latin-normal|-latin-[a-z]+-normal/.test(face) && !face.includes("latin-ext")) {

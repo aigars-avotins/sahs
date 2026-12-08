@@ -53,7 +53,7 @@ export function RoundChart({ tournaments }: { tournaments: Tournament[] }) {
       "."
     : opponentNote(tournaments);
   return (
-    <section className="rounded-[28px] border border-line bg-surface p-4">
+    <section className="card p-4">
       <h3 className="text-xl">Pa kārtām</h3>
       <p className="mt-1 text-sm text-muted">
         Punktu procents katrā kārtā: visu turnīru 1. kārtas kopā un tā tālāk, tikai nospēlētās partijas. Pieskaries stabiņam.
