@@ -92,7 +92,7 @@ test("quiet day: hero sentence, official best place, panels in order, rules fold
     await expect(hero.getByRole("heading", { name: "Valters ceļā uz II klasi" })).toBeVisible();
     await expect(hero).toContainText("8 kārtās tie ir 6 punkti, vai arī jāizcīna 1. vieta.");
     // The official place (Rk.), not the best end of the shared 27.–32.
-    await expect(page.locator("section[aria-labelledby=panel-season]")).toContainText("labākā vieta 29.");
+    await expect(page.locator("section[aria-labelledby=panel-season] dl")).toContainText(/Labākā\s*29\./);
     await expect(page.getByText("Nākamā partija")).toHaveCount(0);
     // On a phone the main panel (the goal) comes before the calendar and the season.
     const goal = await hero.boundingBox();

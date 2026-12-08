@@ -105,9 +105,10 @@ export function ClassCard({ dossier }: { dossier: Dossier }) {
                 {norm.target}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{tournament.name.replace(/[“”]/g, "")}</span>
+                <span className="block truncate font-medium">{tournament.name.replace(/[“”]/g, "").replace(/\s*\(\d{2}\.\d{2}\.\d{4}\)\s*$/, "")}</span>
                 <span className="text-muted">
-                  {formatDate(tournament.endDate)} · {formatPoints(norm.points)} no {norm.played} · {normSentence(norm).split(". ").slice(1).join(". ")}
+                  {formatDate(tournament.endDate)} · {formatPoints(norm.points)} no {norm.played}
+                  {norm.remaining === 0 && tournament.roundsScheduled && norm.played < tournament.roundsScheduled ? " nospēlētām" : ""} · {normSentence(norm).split(". ").slice(1).join(". ")}
                   {byeCaveat(tournament, norm) ? ` ${byeCaveat(tournament, norm)}` : ""}
                 </span>
               </span>

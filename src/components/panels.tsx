@@ -87,6 +87,7 @@ function NextCard({ dossier }: { dossier: Dossier }) {
 function MonthCalendar({ dossier }: { dossier: Dossier }) {
   const [year0, month0] = dossier.today.split("-").map(Number);
   const [shift, setShift] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
   const first = new Date(Date.UTC(year0, month0 - 1 + shift, 1));
   const year = first.getUTCFullYear();
   const month = first.getUTCMonth();
@@ -124,14 +125,14 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
         </p>
         <div className="flex items-center gap-1">
           {shift !== 0 ? (
-            <button type="button" onClick={() => setShift(0)} className="mr-1 h-8 rounded-full px-3 text-sm font-medium text-pine">
+            <button type="button" onClick={() => { setShift(0); setPicked(null); }} className="mr-1 h-8 rounded-full px-3 text-sm font-medium text-pine">
               Šodien
             </button>
           ) : null}
-          <button type="button" onClick={() => setShift((v) => v - 1)} aria-label="Iepriekšējais mēnesis" className="inline-flex size-9 items-center justify-center rounded-full">
+          <button type="button" onClick={() => { setShift((v) => v - 1); setPicked(null); }} aria-label="Iepriekšējais mēnesis" className="inline-flex size-9 items-center justify-center rounded-full">
             <ChevronLeft className="size-5" aria-hidden />
           </button>
-          <button type="button" onClick={() => setShift((v) => v + 1)} aria-label="Nākamais mēnesis" className="inline-flex size-9 items-center justify-center rounded-full">
+          <button type="button" onClick={() => { setShift((v) => v + 1); setPicked(null); }} aria-label="Nākamais mēnesis" className="inline-flex size-9 items-center justify-center rounded-full">
             <ChevronRight className="size-5" aria-hidden />
           </button>
         </div>
@@ -162,15 +163,22 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
                         ? "text-muted/60"
                         : "";
                   const label = [today ? "šodien" : "", ...(mark?.names ?? [])].filter(Boolean).join(" · ");
+                  const chosen = picked === cell.iso;
                   return (
                     <td key={cell.iso} className="py-0.5">
-                      <span title={label || undefined} className={"relative mx-auto grid size-9 place-items-center rounded-[11px] text-[15px] " + look}>
+                      <button
+                        type="button"
+                        onClick={() => setPicked(chosen ? null : cell.iso)}
+                        aria-pressed={chosen}
+                        title={label || undefined}
+                        className={"relative mx-auto grid size-9 place-items-center rounded-[11px] text-[15px] " + look + (chosen ? " ring-2 ring-pine ring-offset-1 ring-offset-surface" : "")}
+                      >
                         {cell.day}
                         {mark && !today ? (
                           <span aria-hidden className={"absolute bottom-1 size-1 rounded-full " + (mark.kind === "entered" ? "cal-entered-dot" : "bg-muted/60")} />
                         ) : null}
                         {label ? <span className="sr-only">, {label}</span> : null}
-                      </span>
+                      </button>
                     </td>
                   );
                 })}
@@ -179,6 +187,15 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
           </tbody>
         </table>
       </div>
+      {picked ? (
+        <p className="mt-2 px-1 text-sm" aria-live="polite">
+          <span className="font-medium">{formatDate(picked)}</span>
+          <span className="text-muted">
+            {" · "}
+            {marks.get(picked)?.names.join(" · ") || (picked === dossier.today ? "šodien turnīra nav" : "turnīra nav")}
+          </span>
+        </p>
+      ) : null}
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-muted">
         <span className="inline-flex items-center gap-1.5">
           <span className="cal-today size-2.5 rounded-[3px]" aria-hidden /> šodien
@@ -232,10 +249,24 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
       <div className="card px-5 py-4">
         <p className="text-sm text-muted">Punkti no iespējamajiem</p>
         <p className="mt-1 font-display text-5xl leading-none tabular-nums">{rate == null ? "—" : `${rate}%`}</p>
-        <p className="mt-2 text-sm text-muted">
-          {tournaments.length} {tournaments.length % 10 === 1 && tournaments.length % 100 !== 11 ? "turnīrs" : "turnīri"} · {played.length} partijas ·{" "}
-          {wins}–{draws}–{played.length - wins - draws}
-          {best != null ? ` · labākā vieta ${best}.` : ""}
+        <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-xl bg-bg-deep/60 px-2 py-2">
+            <dt className="text-xs text-muted">Partijas</dt>
+            <dd className="text-lg font-semibold tabular-nums">{played.length}</dd>
+          </div>
+          <div className="rounded-xl bg-bg-deep/60 px-2 py-2">
+            <dt className="text-xs text-muted">U–N–Z</dt>
+            <dd className="text-lg font-semibold tabular-nums">
+              {wins}–{draws}–{played.length - wins - draws}
+            </dd>
+          </div>
+          <div className="rounded-xl bg-bg-deep/60 px-2 py-2">
+            <dt className="text-xs text-muted">Labākā</dt>
+            <dd className="text-lg font-semibold tabular-nums">{best != null ? `${best}.` : "—"}</dd>
+          </div>
+        </dl>
+        <p className="mt-2 text-xs text-muted">
+          {tournaments.length} {tournaments.length % 10 === 1 && tournaments.length % 100 !== 11 ? "turnīrs" : "turnīri"}, tikai nospēlētās partijas.
         </p>
       </div>
       <section className="card px-5 py-4" aria-labelledby="season-bars">
@@ -270,6 +301,13 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
               );
             })}
           </div>
+        </div>
+        <div aria-hidden className="mt-1 flex gap-1.5 text-center text-[10px] text-muted tabular-nums">
+          {bars.map((bar) => (
+            <span key={bar.t.id} className="min-w-0 flex-1 truncate">
+              {bar.t.endDate ? `${bar.t.endDate.slice(8, 10)}.${bar.t.endDate.slice(5, 7)}.` : ""}
+            </span>
+          ))}
         </div>
         {picked ? (
           <p className="mt-3 text-sm" aria-live="polite">

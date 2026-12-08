@@ -4,6 +4,7 @@ import {
   BellRing,
   BarChart3,
   ChevronDown,
+  ChevronRight,
   Clock,
   CloudOff,
   Flag,
@@ -360,7 +361,17 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
             {result.dossier.partialNote}
           </p>
         ) : null}
-        {tab === "now" ? <CurrentView dossier={result.dossier} alerts={alerts} onBannerVisible={setBannerInView} /> : null}
+        {tab === "now" ? (
+          <CurrentView
+            dossier={result.dossier}
+            alerts={alerts}
+            onBannerVisible={setBannerInView}
+            onOpenNear={() => {
+              setTab("near");
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        ) : null}
         {tab !== "now" ? (
           // The other sections sit in one wide frosted panel, like the Aktuālais columns.
           <div className="panel">
@@ -700,12 +711,16 @@ function CurrentView({
   dossier,
   alerts,
   onBannerVisible,
+  onOpenNear,
 }: {
   dossier: Dossier;
   alerts: AlertState;
   onBannerVisible: (visible: boolean) => void;
+  onOpenNear: () => void;
 }) {
   const live = liveTournaments(dossier);
+  // Between tournaments: one line with the latest result, the full card is on Tuvākie.
+  const latest = live.length ? null : quietTournaments(dossier).find((t) => t.points != null);
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.85fr)] xl:items-stretch">
       <h2 className="sr-only">Aktuālais</h2>
@@ -730,6 +745,26 @@ function CurrentView({
             featured
           />
         ))}
+        {latest ? (
+          <button type="button" onClick={onOpenNear} className="card flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left">
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm text-muted">Pēdējais turnīrs · {formatDate(latest.endDate)}</span>
+              <span className="block truncate font-medium">{displayTournamentName(latest.name, latest.endDate)}</span>
+            </span>
+            <span className="shrink-0 text-right tabular-nums">
+              <span className="block text-lg font-semibold">
+                {formatPoints(latest.points)}
+                {latest.roundsScheduled ? <span className="text-sm font-normal text-muted"> no {latest.roundsScheduled}</span> : null}
+              </span>
+              {latest.rank ? (
+                <span className="block text-sm text-muted">
+                  {latest.rank}. vieta{latest.fieldSize ? ` no ${latest.fieldSize}` : ""}
+                </span>
+              ) : null}
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
+          </button>
+        ) : null}
         {live.length === 0 ? (
           <>
             <ClassCard dossier={dossier} />
