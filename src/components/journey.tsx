@@ -171,7 +171,7 @@ function legPath(a: { x: number; y: number }, b: { x: number; y: number }, layou
 
 // Beats, as windows of the stage's scroll progress:
 // 0.00–0.04  the empty route waits (ghost line only)
-// 0.04–0.94  the legs draw one after another; the knight rides the active leg, counters follow it
+// 0.04–0.94  the legs draw one after another; the rook rides the active leg, counters follow it
 // 0.94–1.00  hold on the goal before the page continues
 const WINDOW: [number, number] = [0.04, 0.94];
 const VH_PER_LEG = 42;
@@ -360,7 +360,7 @@ export function Journey({ dossier }: { dossier: Dossier }) {
           <g ref={rider} className="journey-rider" aria-hidden transform={`translate(${nodes[0].x} ${nodes[0].y})`}>
             <circle r="17" className="journey-rider-halo" />
             <circle r="13" fill="var(--color-pine)" />
-            <image href="/pieces/wN.svg" x="-9" y="-9" width="18" height="18" />
+            <image href="/pieces/wR.svg" x="-9" y="-9" width="18" height="18" />
           </g>
         </svg>
 

@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="12" fill="#1e4a38"/>
-  <g transform="translate(10 8) scale(0.98)" fill="none" fill-rule="evenodd" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5">
-    <path fill="#fff" d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21"/>
-    <path fill="#fff" d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3"/>
-    <path fill="#1e4a38" d="M9.5 25.5a.5.5 0 1 1-1 0 .5.5 0 1 1 1 0m5.433-9.75a.5 1.5 30 1 1-.866-.5.5 1.5 30 1 1 .866.5"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360"><rect width="360" height="360" rx="64" fill="#1e4a38"/><g transform="translate(0.0 -11.0) scale(1.0)"><g><path d="M102 262Q80 262 77 286V300Q77 310 87 310H273Q283 310 283 300V286Q280 262 258 262Z" fill="#f4f4f4"/><path d="M120 130H240L258 264H102Z" fill="#f4f4f4"/><path d="M92 72H128V98H155V70H205V98H230V72H268L262 110Q252 124 240 130H120Q108 124 98 110Z" fill="#f4f4f4"/><path d="M214 134Q244 180 240 262H258L240 130Z" fill="#d4d4d4"/><path d="M240 104Q254 112 248 128L262 110L264 98Z" fill="#d4d4d4"/><g fill="none" stroke="#333" stroke-width="10" stroke-linejoin="round"><path d="M102 262Q80 262 77 286V300Q77 310 87 310H273Q283 310 283 300V286Q280 262 258 262Z"/><path d="M120 130H240L258 264H102Z"/><path d="M92 72H128V98H155V70H205V98H230V72H268L262 110Q252 124 240 130H120Q108 124 98 110Z"/></g></g></g></svg>

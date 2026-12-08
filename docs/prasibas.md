@@ -59,7 +59,7 @@ Punktu gramatika: ½ un 1 ir “punkts”, no 2 ir “punkti”.
 
 ## Galvene
 
-Vārds ir galvenais. FIDE numurs un klubs ir vienā rindā tieši zem vārda. Zirga ikona pārlādē lapu un atver Aktuālo. Tumšā skata poga ir augšējā labajā stūrī un nepārklāj vārdu. Ja tēma nav izvēlēta, tā seko telefona iestatījumam. Ritinot galvene sašaurinās līdz vārdam un pogām. “Dati pirms …” ir pie atjaunošanas pogas, nevis atsevišķā rindā lapas augšā. Ja nav interneta vai serveris neatbild, tur ir mākoņa ikona, un lapa saka, no kura brīža ir rādītie dati. Viena atjaunošana atjauno visas četras sadaļas.
+Vārds ir galvenais. FIDE numurs un klubs ir vienā rindā tieši zem vārda. Torņa ikona (balts tornis uz lapas zaļā fona; tā pati arī pārlūka un sākuma ekrāna ikonā) pārlādē lapu un atver Aktuālo. Tornis rāda arī figūru krāsu un brauc pa “Valtera ceļu”. Tumšā skata poga ir augšējā labajā stūrī un nepārklāj vārdu. Ja tēma nav izvēlēta, tā seko telefona iestatījumam. Ritinot galvene sašaurinās līdz vārdam un pogām. “Dati pirms …” ir pie atjaunošanas pogas, nevis atsevišķā rindā lapas augšā. Ja nav interneta vai serveris neatbild, tur ir mākoņa ikona, un lapa saka, no kura brīža ir rādītie dati. Viena atjaunošana atjauno visas četras sadaļas.
 
 Paziņojuma teksts: ja paziņojumi ir ieslēgti, telefons paziņo, kad chess-results publicē nākamo pretinieku, arī tad, ja lapa ir aizvērta. iPhone tas strādā tikai tad, ja lapa pievienota sākuma ekrānam; pārlūkā bez Web Push lapa jātur atvērta. Lapas nosaukums ir “Valtera šaha statistika”.
 

@@ -13,7 +13,7 @@ import {
   Copy,
   Trophy,
 } from "lucide-react";
-import { Knight } from "@/components/knight";
+import { Rook } from "@/components/rook";
 import { Hero, Journey, RoundClock } from "@/components/journey";
 import { PhaseHeadline, RoundChart } from "@/components/stats-rounds";
 import { flashTo, useReveals } from "@/lib/motion";
@@ -256,7 +256,7 @@ export function ValtersPending() {
       <div className="mx-auto flex min-h-[70vh] max-w-3xl flex-col justify-center px-5 py-16">
         <p className="text-sm font-medium tracking-wide text-pine uppercase">Šaha asistents</p>
         <div className="mt-4 flex items-center gap-4">
-          <Knight tone="white" className="size-16 rounded-xl bg-pine p-1" />
+          <Rook tone="white" className="size-16 rounded-xl bg-pine p-1" />
           <h1 className="text-4xl text-ink">{DISPLAY_NAME}</h1>
         </div>
         <p className="mt-4 max-w-md text-lg text-muted">Nolasa turnīrus un partijas no chess-results.com.</p>
@@ -508,7 +508,7 @@ function TopBar({
               (compact ? "size-9" : "row-span-2 size-11 sm:size-14")
             }
           >
-            <Knight tone="white" className={compact ? "size-8 p-0.5" : "size-10 p-0.5 sm:size-12"} />
+            <Rook tone="white" className={compact ? "size-8 p-0.5" : "size-10 p-0.5 sm:size-12"} />
           </button>
           <h1
             className={
@@ -763,7 +763,7 @@ function ColorSquare({ color, className = "" }: { color: PieceColor; className?:
   if (color === "unknown") return null;
   return (
     <span className={`grid size-9 shrink-0 place-items-center rounded-md bg-piece ${className}`}>
-      <Knight tone={color === "white" ? "white" : "black"} className="size-8" />
+      <Rook tone={color === "white" ? "white" : "black"} className="size-8" />
     </span>
   );
 }
@@ -1809,7 +1809,7 @@ function PieceMark({ color }: { color: PieceColor }) {
         (white ? "bg-pine" : "border border-line bg-piece")
       }
     >
-      <Knight tone={white ? "white" : "black"} className="size-10" />
+      <Rook tone={white ? "white" : "black"} className="size-10" />
     </span>
   );
 }
@@ -1997,7 +1997,7 @@ function MiniBoard({ color, className = "size-16" }: { color: PieceColor; classN
         const show = (white && !light && index === 0) || (!white && light && index === 1);
         return (
           <span key={index} className={`grid place-items-center ${light ? "bg-piece" : "bg-[#1e4a38]"}`}>
-            {show ? <Knight tone={white ? "white" : "black"} className="size-3/5" /> : null}
+            {show ? <Rook tone={white ? "white" : "black"} className="size-3/5" /> : null}
           </span>
         );
       })}
