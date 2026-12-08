@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Clock,
   CloudOff,
+  Flag,
   ExternalLink,
   MapPin,
   RefreshCw,
@@ -157,10 +158,11 @@ function maxPoints(tournament: Tournament): { value: number; playedOnly: boolean
   return scored > 0 ? { value: scored, playedOnly: true } : null;
 }
 
-type PageTab = "now" | "all" | "opponents" | "stats";
+type PageTab = "now" | "near" | "all" | "opponents" | "stats";
 
 const PAGE_TABS: { id: PageTab; label: string; icon: LucideIcon }[] = [
   { id: "now", label: "Aktuālais", icon: Clock },
+  { id: "near", label: "Tuvākie", icon: Flag },
   { id: "all", label: "Turnīri", icon: Trophy },
   { id: "opponents", label: "Pretinieki", icon: Users },
   { id: "stats", label: "Statistika", icon: BarChart3 },
@@ -356,6 +358,7 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
         {tab !== "now" ? (
           // The other sections sit in one wide frosted panel, like the Aktuālais columns.
           <div className="panel">
+            {tab === "near" ? <NearView dossier={result.dossier} /> : null}
             {tab === "all" ? <Board dossier={result.dossier} part="tournaments" /> : null}
             {tab === "opponents" ? <Board dossier={result.dossier} part="opponents" /> : null}
             {tab === "stats" ? <StatsView dossier={result.dossier} /> : null}
@@ -674,7 +677,7 @@ function Overview({ alerts, dossier, withAlerts }: { alerts: AlertState; dossier
 
 /**
  * Aktuālais as three panels: the calendar, the main column (the goal or today's games, then the
- * tournament cards) and the season. On a phone the main column comes first, then the calendar.
+ * class and FIDE cards) and the season. The tournament cards themselves are on Tuvākie. On a phone the main column comes first, then the calendar.
  */
 function CurrentView({
   dossier,
@@ -686,7 +689,6 @@ function CurrentView({
   onBannerVisible: (visible: boolean) => void;
 }) {
   const live = liveTournaments(dossier);
-  const shown = live.length > 0 ? live : quietTournaments(dossier);
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.85fr)]">
       <h2 className="sr-only">Aktuālais</h2>
@@ -702,21 +704,6 @@ function CurrentView({
       <section aria-label={live.length ? "Šodien" : "Valtera ceļš"} className="panel order-1 grid min-w-0 gap-4 xl:order-2">
         {live.length === 0 ? <Hero dossier={dossier} /> : <h2 className="panel-title mb-0">Šodien</h2>}
         <NextGames dossier={dossier} alerts={alerts} onBannerVisible={onBannerVisible} />
-        {shown.length === 0 ? (
-          <Empty>Turnīru vēl nav.</Empty>
-        ) : (
-          shown.map((tournament) => (
-            <TournamentCard
-              key={tournament.id}
-              dossier={dossier}
-              tournament={tournament}
-              games={tournament.games}
-              today={dossier.today}
-              startOpen={live.length > 0 || tournament.points != null}
-              featured
-            />
-          ))
-        )}
         {live.length === 0 ? (
           <>
             <ClassCard dossier={dossier} />
@@ -763,6 +750,37 @@ function NextGames({
         ) : (
           <LiveStatus key={tournament.id} tournament={tournament} alerts={alerts} />
         ),
+      )}
+    </div>
+  );
+}
+
+/**
+ * Tuvākie: the tournament going on now (all of them, if more than one), otherwise the nearest one
+ * he is entered in and the latest with results, as full cards.
+ */
+function NearView({ dossier }: { dossier: Dossier }) {
+  const live = liveTournaments(dossier);
+  const shown = live.length > 0 ? live : quietTournaments(dossier);
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      <h2 className="panel-title mb-0">{live.length > 0 ? "Notiekošais turnīrs" : "Tuvākie turnīri"}</h2>
+      {shown.length === 0 ? (
+        <Empty>Turnīru vēl nav.</Empty>
+      ) : (
+        <div className={"grid grid-cols-1 items-start gap-4 " + (shown.length > 1 ? "xl:grid-cols-2" : "max-w-4xl")}>
+          {shown.map((tournament) => (
+            <TournamentCard
+              key={tournament.id}
+              dossier={dossier}
+              tournament={tournament}
+              games={tournament.games}
+              today={dossier.today}
+              startOpen={live.length > 0 || tournament.points != null}
+              featured
+            />
+          ))}
+        </div>
       )}
     </div>
   );

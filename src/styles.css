@@ -133,17 +133,16 @@ html[data-theme="dark"] .bg-chart-soft {
   background-color: #4d7d66;
 }
 
-/* The page ground: a soft light from the top left over the frosted green-grey (no photo). */
+/* The page ground: the chessboard photo (bg.jpg, set in Shell) under a see-through frosted
+   green-grey veil, a little lighter at the top left. */
 .page-veil {
   background:
-    radial-gradient(1100px 600px at 0 0, rgb(255 255 255 / 0.75), transparent 60%),
-    linear-gradient(160deg, #edf3f0, #d3dfd9);
+    radial-gradient(1100px 600px at 0 0, rgb(255 255 255 / 0.45), transparent 60%),
+    rgb(233 240 236 / 0.8);
 }
 
 html[data-theme="dark"] .page-veil {
-  background:
-    radial-gradient(1100px 600px at 0 0, rgb(46 74 61 / 0.35), transparent 60%),
-    linear-gradient(160deg, #111b17, #0b120f);
+  background: rgb(8 14 11 / 0.86);
 }
 
 /* Cards: near-white, no hard border, a soft lift. Panels: the frosted column they sit in. */
@@ -158,7 +157,10 @@ html[data-theme="dark"] .card {
 .panel {
   min-width: 0;
   border-radius: 28px;
-  background: var(--color-panel);
+  /* Frosted: the chessboard shows faintly through the panel. */
+  background: color-mix(in srgb, var(--color-panel) 78%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   padding: 1.25rem 1rem;
 }
 @media (min-width: 640px) {

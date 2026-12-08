@@ -27,16 +27,21 @@ for (const width of [375, 768, 1440]) {
       await page.goto("/");
       await expect(page.locator("[data-hydrated=true]")).toBeVisible();
       await expect(page.getByRole("heading", { name: "Valters Avotiņš", exact: true })).toBeVisible();
-      await expect(page.getByRole("heading", { name: /^Rīgas turnīrs/ })).toBeVisible();
       await expect(page.getByText("Nākamā partija")).toBeVisible();
       await expect(page.getByText("Sākums", { exact: true })).toBeVisible();
       await expect(page.getByText("12:30", { exact: true })).toBeVisible();
       await expect(page.getByRole("main").getByText("pret Roberts Aleksandrs Kalniņš")).toBeVisible();
-      await expect(page.getByText("Nākamā", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Atjaunot", exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await expectNoWideElements(page);
       await page.screenshot({ path: `screenshots/${width}-${dark ? "dark" : "light"}.png`, fullPage: true });
+      // The tournament going on now has its own tab, with the next round marked in its game list.
+      await page.getByRole("button", { name: "Tuvākie", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Notiekošais turnīrs" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /^Rīgas turnīrs/ })).toBeVisible();
+      await expect(page.getByText("Nākamā", { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await expectNoWideElements(page);
       await page.getByRole("button", { name: "Pretinieki", exact: true }).click();
       await expect(page.getByRole("button", { name: "Pretinieki", exact: true })).toHaveAttribute("aria-current", "page");
       await page.getByRole("button", { name: /Bērziņš, Jānis/ }).click();
@@ -88,11 +93,12 @@ test("quiet day: hero sentence, official best place, panels in order, rules fold
     await expect(hero).toContainText("8 kārtās tie ir 6 punkti, vai arī jāizcīna 1. vieta.");
     await expect(hero.locator(".tile", { hasText: "Labākā" }).locator(".tile-value")).toHaveText("29.");
     await expect(page.getByText("Nākamā partija")).toHaveCount(0);
-    // On a phone the main panel (goal, newest tournament) comes before the calendar and the season.
-    const card = await page.getByRole("heading", { name: /^Rīgas turnīrs/ }).first().boundingBox();
+    // On a phone the main panel (the goal) comes before the calendar and the season.
+    const goal = await hero.boundingBox();
     const calendar = await page.getByRole("heading", { name: "Kalendārs" }).boundingBox();
     const season = await page.getByRole("heading", { name: "Sezona" }).boundingBox();
-    expect(card && calendar && season && card.y < calendar.y && calendar.y < season.y, "main panel, then calendar, then season").toBe(true);
+    expect(goal && calendar && season && goal.y < calendar.y && calendar.y < season.y, "main panel, then calendar, then season").toBe(true);
+    await expect(page.getByRole("heading", { name: /^Rīgas turnīrs/ })).toHaveCount(0);
     const how = page.locator("details", { has: page.getByText("Kā tas rēķināts", { exact: true }) });
     expect(await how.count()).toBeGreaterThan(0);
     for (const details of await how.all()) await expect(details).not.toHaveAttribute("open", /.*/);
@@ -101,6 +107,10 @@ test("quiet day: hero sentence, official best place, panels in order, rules fold
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expectNoWideElements(page);
     await page.screenshot({ path: "screenshots/375-quiet.png", fullPage: true });
+    await page.getByRole("button", { name: "Tuvākie", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Tuvākie turnīri" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Rīgas turnīrs/ }).first()).toBeVisible();
+    await expectNoWideElements(page);
     await page.getByRole("button", { name: "Statistika", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Pa kārtām" })).toBeVisible();
     await page.getByRole("button", { name: /^1\. kārta: / }).focus();
