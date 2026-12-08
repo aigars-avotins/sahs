@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatPoints, rigaInstant } from "@/lib/chess/parse";
+import { rigaInstant } from "@/lib/chess/parse";
 import { currentClass, nextClassStep, normFor } from "@/lib/chess/progress";
 import type { Dossier } from "@/lib/chess/types";
 
@@ -29,17 +29,10 @@ export function Hero({ dossier }: { dossier: Dossier }) {
           </>
         )}
       </h2>
-      {step ? (
+      {/* When the next tournament can give the class, its points are in the next-tournament card, large. */}
+      {step && !inNext ? (
         <p className="mt-3 max-w-xl text-lg text-muted">
-          {inNext ? (
-            <>
-              Nākamajā turnīrā: <strong className="font-semibold text-ink">{formatPoints(inNext.needed)} no {inNext.remaining}</strong> vai 1. vieta.
-            </>
-          ) : (
-            <>
-              {step.tournamentFor[0].toUpperCase() + step.tournamentFor.slice(1)} turnīrā jāsavāc vismaz {step.percent}% punktu vai jāuzvar.
-            </>
-          )}
+          {step.tournamentFor[0].toUpperCase() + step.tournamentFor.slice(1)} turnīrā jāsavāc vismaz {step.percent}% punktu vai jāuzvar.
         </p>
       ) : null}
     </section>

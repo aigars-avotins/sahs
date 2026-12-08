@@ -550,9 +550,10 @@ function TopBar({
               aria-pressed={alerts.enabled}
               aria-label={alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}
               title={alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}
-              className={"card inline-flex size-10 items-center justify-center rounded-full " + (alerts.enabled ? "text-pine" : "")}
+              className={"card inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full text-sm font-medium lg:px-4 " + (alerts.enabled ? "text-pine" : "text-ink")}
             >
               {alerts.enabled ? <BellRing className="size-4" aria-hidden /> : <Bell className="size-4" aria-hidden />}
+              <span className="hidden lg:inline">{alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}</span>
             </button>
             {/* On a phone the theme switch is in the footer, so the header has room. */}
             <ThemeToggle className="hidden sm:inline-flex" />
@@ -647,7 +648,7 @@ function ThemeToggle({ className = "inline-flex" }: { className?: string }) {
 
 /**
  * The sections: one nav, drawn as a floating bar at the bottom on a phone and as an icon rail on
- * the left from tablet width up (with the rook on top). Labels stay the buttons' names in both.
+ * the left from tablet width up (with the rook on top). The labels are visible in both.
  */
 function SideNav({ tab, onTab }: { tab: PageTab; onTab: (tab: PageTab) => void }) {
   function pick(id: PageTab) {
@@ -657,7 +658,7 @@ function SideNav({ tab, onTab }: { tab: PageTab; onTab: (tab: PageTab) => void }
   return (
     <nav
       aria-label="Sadaļas"
-      className="card fixed inset-x-3 bottom-3 z-30 flex justify-around gap-1 p-2 md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-20 md:flex-col md:justify-start md:gap-3 md:py-3"
+      className="card fixed inset-x-3 bottom-3 z-30 flex justify-around gap-1 p-2 md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-20 md:flex-col md:justify-start md:gap-1.5 md:px-1.5 md:py-3"
     >
       <button
         type="button"
@@ -677,12 +678,13 @@ function SideNav({ tab, onTab }: { tab: PageTab; onTab: (tab: PageTab) => void }
             aria-current={on ? "page" : undefined}
             onClick={() => pick(item.id)}
             className={
-              "grid min-w-0 flex-1 justify-items-center gap-0.5 rounded-2xl px-1 py-1.5 text-xs font-medium md:size-14 md:flex-none md:place-items-center md:self-center md:p-0 " +
+              "grid min-w-0 flex-1 justify-items-center gap-0.5 rounded-2xl px-1 py-1.5 text-xs font-medium md:w-full md:flex-none md:gap-1 md:px-0 md:py-2.5 " +
               (on ? "bg-panel text-ink" : "text-muted")
             }
           >
             <Icon className="size-[22px]" strokeWidth={1.7} aria-hidden />
-            <span className="md:sr-only">{item.label}</span>
+            {/* Labels stay visible on the rail too: a flag or a clock alone does not say Tuvākie or Aktuālais. */}
+            <span className="max-w-full truncate">{item.label}</span>
           </button>
         );
       })}
@@ -729,9 +731,11 @@ function Overview({ dossier }: { dossier: Dossier }) {
 }
 
 /**
- * Aktuālais as three panels: the calendar, the main column (the goal or today's games, then the
- * class and FIDE cards, or today's games with the tournament card) and the season. Between
- * tournaments the cards are on Tuvākie. On a phone the main column comes first, then the calendar.
+ * Aktuālais as three panels: the main column (the goal or today's games, then the next tournament,
+ * the latest result and the class/FIDE lines), the calendar and the season. The main column is
+ * always first: on a phone above the others, on a laptop (lg) on the left with the season under it
+ * and the calendar beside both, from xl as the first and widest of three columns. Panels end where
+ * their content ends, so no panel is an empty frosted box.
  */
 function CurrentView({
   dossier,
@@ -750,15 +754,16 @@ function CurrentView({
   // Between tournaments: one line with the latest result, the full card is on Tuvākie.
   const latest = live.length ? null : quietTournaments(dossier).find((t) => t.points != null);
   return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.85fr)] xl:items-stretch">
+    <>
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
       <h2 className="sr-only">Aktuālais</h2>
-      <section aria-labelledby="panel-calendar" className="panel order-2 xl:order-1">
+      <section aria-labelledby="panel-calendar" className="panel order-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 xl:row-span-1">
         <h2 id="panel-calendar" className="panel-title">
           Kalendārs
         </h2>
         <CalendarPanel dossier={dossier} />
       </section>
-      <section aria-label={live.length ? "Šodien" : "Valtera ceļš"} className="panel order-1 grid min-w-0 content-start gap-4 xl:order-2">
+      <section aria-label={live.length ? "Šodien" : "Valtera ceļš"} className="panel order-1 grid min-w-0 content-start gap-4 lg:col-start-1 lg:row-start-1">
         {live.length === 0 ? <Hero dossier={dossier} /> : <h2 className="panel-title mb-0">Šodien</h2>}
         <NextGames dossier={dossier} alerts={alerts} onBannerVisible={onBannerVisible} />
         {/* On a tournament day the results so far belong next to the next game, not on another tab. */}
@@ -804,7 +809,7 @@ function CurrentView({
         {/* One line each; every tournament and the rules behind them are on Statistika. */}
         {live.length === 0 ? <ProgressLines dossier={dossier} onOpen={onOpenStats} /> : null}
       </section>
-      <section aria-labelledby="panel-season" className="panel order-3 grid content-start gap-4 lg:col-span-2 xl:col-span-1">
+      <section aria-labelledby="panel-season" className="panel order-3 grid min-w-0 content-start gap-4 lg:col-start-1 lg:row-start-2 xl:col-start-3 xl:row-start-1">
         <h2 id="panel-season" className="panel-title mb-0">
           Sezona
         </h2>
@@ -815,10 +820,13 @@ function CurrentView({
         <div className="hidden lg:block">
           <SeasonNumbers dossier={dossier} />
         </div>
-        {/* The alert switch is the bell in the header (and on the next-game card). */}
-        <Overview dossier={dossier} />
       </section>
     </div>
+    {/* Copy and the notification note belong to the whole page, not to the season: under the panels. */}
+    <div className="mt-4 px-1">
+      <Overview dossier={dossier} />
+    </div>
+    </>
   );
 }
 

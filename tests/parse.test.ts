@@ -182,6 +182,7 @@ test("compactTournamentName keeps the stage and drops the class qualifier", asyn
   assert.equal(compactTournamentName("Build Your Dreams- 3.sp. kl. klasif. turnīrs - IV posms"), "Build Your Dreams · IV posms");
   assert.equal(compactTournamentName("Build Your Dreams- 4.sp.kl. klasifikācijas turnīrs - I posms"), "Build Your Dreams · I posms");
   assert.equal(compactTournamentName("SmartCup 2026 - I posms (D turnīrs - iesācēji)"), "SmartCup 2026 · I posms (D turnīrs · iesācēji)");
-  assert.equal(compactTournamentName("LŠF 2026. gada finālturnīrs – C grupa (III sporta klases)"), "LŠF 2026. gada finālturnīrs – C grupa (III sporta klases)");
+  assert.equal(compactTournamentName("LŠF 2026. gada finālturnīrs – C grupa (III sporta klases)"), "LŠF 2026. gada finālturnīrs – C grupa");
+  assert.equal(compactTournamentName("Riga Junior Chess Challenge 2026 V - A turnīrs (III sporta klase)"), "Riga Junior Chess Challenge 2026 V · A turnīrs");
   assert.equal(compactTournamentName("“Build Your Dreams”- 3. posms (28.11.2026)"), "Build Your Dreams · 3. posms");
 });

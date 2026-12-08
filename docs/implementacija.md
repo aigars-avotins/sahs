@@ -85,3 +85,7 @@ Pretinieku sarakstā tie, kas sastapti vairākas reizes, tiek apvienoti pēc sal
 ## Aktuālais telefonā
 
 Telefonā Aktuālais ir saīsināts līdz apmēram diviem ekrāniem. Klases un FIDE progress ir pa vienai rindai (`ProgressLines` failā `extras.tsx`), pilnās kartes ir Statistikā. Sezona līdz `lg` ir viena rinda (`SeasonGlance`), skaitļi un stabiņi no `lg`. Mēneša režģis līdz `lg` ir paslēpts aiz pogas, ja mēnesī ir turnīri; saraksts ir pirmais (`order`). Rindās, kur nosaukums tiek apgriezts, izmanto `compactTournamentName` (`parse.ts`): tas izmet klases apzīmējumu (“3.sp. kl. klasif. turnīrs”) un patur posmu, jo tieši posms atšķir sērijas turnīrus. Mēneša sarakstā paliek pilns nosaukums, jo tur klase ir svarīga. Tēmas poga ir atsevišķs komponents `ThemeToggle`; galvenes un kājenes eksemplāri sinhronizējas ar notikumu `valters-theme`. Stabiņi “Turnīrs pēc turnīra” ir tumši pēc `normFor(t).met`, nevis pēc 75%, jo IV klases normai ir 60%.
+
+## Aktuālais datorā
+
+Režģis: `lg` — divas kolonnas, vidējais panelis un sezona kreisajā (`lg:col-start-1`, rindas 1 un 2), kalendārs labajā pār abām rindām (`lg:row-span-2`); `xl` — trīs kolonnas 1.3 : 1 : 0.9 secībā mērķis, kalendārs, sezona. `items-start` visos platumos, lai paneļi neizstieptos tukši. Mērķa punkti ir `NextCard` apakšā (`normFor` nākamajam turnīram), tāpēc `Hero` tad rāda tikai virsrakstu. Sadaļu joslā nosaukumi ir redzami arī kreisajā joslā. Stabiņu parakstā un mēneša sarakstā izmanto `compactTournamentName`, kas izmet arī “(III sporta klase)”; klase mēneša sarakstā ir zīmīte no `sportClass`.

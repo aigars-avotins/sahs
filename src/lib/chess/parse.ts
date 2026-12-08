@@ -112,6 +112,7 @@ export function compactTournamentName(name: string): string {
   const short = shortTournamentName(name);
   const compact = short
     .replace(/\s*[-–]?\s*\d\s*\.?\s*sp(?:orta)?\.?\s*kl(?:ases|\.)?\s*(?:klasif(?:ikācijas|\.)?\s*)?turnīrs\s*[-–]?\s*/i, " · ")
+    .replace(/\s*\((?:i{1,3}|iv)\s+sporta\s+klase[s]?\)/i, "")
     .replace(/(\S)-\s+/g, "$1 · ")
     .replace(/\s+-\s+/g, " · ")
     .replace(/(?:\s*·\s*){2,}/g, " · ")

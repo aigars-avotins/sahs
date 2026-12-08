@@ -172,6 +172,7 @@ html[data-theme="dark"] .card {
    both themes (the plain deep-ground colour vanished on the dark card). */
 .cal-entered {
   background: #b2d3c1;
+  box-shadow: inset 0 0 0 1px rgb(30 74 56 / 0.3);
   color: var(--color-ink);
 }
 .cal-entered-dot {

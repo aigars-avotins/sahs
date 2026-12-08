@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { compactTournamentName, formatDate, formatPoints, isPlayed, shortTournamentName } from "@/lib/chess/parse";
-import { bestPlace, normFor } from "@/lib/chess/progress";
+import { bestPlace, currentClass, nextClassStep, normFor } from "@/lib/chess/progress";
+import { sportClass } from "@/lib/chess/insights";
 import { scoreRate } from "@/lib/chess/stats";
 import type { Dossier, Tournament } from "@/lib/chess/types";
 
@@ -55,6 +56,10 @@ export function NextCard({ dossier }: { dossier: Dossier }) {
   const date = next ? next.startDate || next.endDate : "";
   const day = date ? new Date(`${date}T12:00:00Z`) : null;
   const first = next?.schedule.find((row) => row.round === 1 && row.time);
+  // The goal in this tournament's own points, when it can give the next class: the page's key number.
+  const step = nextClassStep(currentClass(dossier.tournaments).label);
+  const norm = next ? normFor(next) : null;
+  const goal = step && norm && norm.target === step.target && norm.remaining > 0 ? norm : null;
   return (
     <div className={"card grid items-center gap-4 p-4 sm:p-5 " + (day ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-1")}>
       {day ? (
@@ -81,8 +86,26 @@ export function NextCard({ dossier }: { dossier: Dossier }) {
           <p className="mt-1 text-lg">Nav pieteikts</p>
         )}
       </div>
+      {goal && step ? (
+        <p className="col-span-full flex flex-wrap items-baseline gap-x-2 border-t border-line pt-3">
+          <span className="text-sm text-muted">{step.target} klasei vajag</span>
+          <span className="font-display text-3xl leading-none tabular-nums sm:text-4xl">
+            {formatPoints(goal.needed)} no {goal.remaining}
+          </span>
+          <span className="text-sm text-muted">vai 1. vietu</span>
+        </p>
+      ) : null}
     </div>
   );
+}
+
+/** "III kl." for a tournament's class, "iesāc." for beginners; nothing when the name does not say. */
+function classTag(tournament: { id: string; name: string }): string | null {
+  const label = sportClass(tournament);
+  if (!label) return null;
+  if (label === "Iesācēji") return "iesāc.";
+  const digit = Number(label[0]);
+  return digit >= 1 && digit <= 4 ? `${["I", "II", "III", "IV"][digit - 1]} kl.` : null;
 }
 
 /** One month, Monday first: today, tournaments he is entered in, and other open tournaments. */
@@ -124,8 +147,8 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
   // The shown month as a list: every tournament that starts in it, his own marked.
   const prefix = `${year}-${String(month + 1).padStart(2, "0")}`;
   const monthList = [
-    ...dossier.tournaments.map((t) => ({ id: t.id, date: t.startDate || t.endDate, name: t.name, entered: true })),
-    ...dossier.upcoming.map((row) => ({ id: row.id, date: row.startDate, name: row.name, entered: false })),
+    ...dossier.tournaments.map((t) => ({ id: t.id, date: t.startDate || t.endDate, name: t.name, entered: true, tag: classTag(t) })),
+    ...dossier.upcoming.map((row) => ({ id: row.id, date: row.startDate, name: row.name, entered: false, tag: classTag(row) })),
   ]
     .filter((item) => item.date.startsWith(prefix))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.entered ? -1 : 1));
@@ -133,7 +156,7 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
   return (
     <div className="flex flex-col">
       <div className={"order-3 lg:order-1 " + (gridShown ? "" : "hidden lg:block")}>
-      <div className="mt-6 mb-3 flex items-center justify-between px-1">
+      <div className="mt-1 mb-2 flex items-center justify-between px-1">
         <p className="text-muted" aria-live="polite">
           {title}
         </p>
@@ -246,7 +269,10 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
                   className="flex w-full min-w-0 items-baseline gap-3 rounded-lg py-1.5 text-left text-sm"
                 >
                   <span className="w-7 shrink-0 text-right font-semibold tabular-nums">{Number(item.date.slice(8, 10))}.</span>
-                  <span className={"min-w-0 flex-1 line-clamp-2 " + (item.entered ? "font-medium" : "text-muted")}>{tidy(item.name)}</span>
+                  <span className={"min-w-0 flex-1 line-clamp-2 " + (item.entered ? "font-medium" : "text-muted")}>
+                    {compactTournamentName(item.name)}
+                    {item.tag ? <span className="ml-1.5 whitespace-nowrap rounded-full border border-line px-1.5 py-px text-xs font-normal text-muted">{item.tag}</span> : null}
+                  </span>
                   {item.entered ? <span className="shrink-0 rounded-full bg-pine px-2 py-0.5 text-[11px] font-medium text-white">Valters</span> : null}
                 </button>
               </li>
@@ -307,7 +333,7 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
             <dd className="text-lg font-semibold tabular-nums">{wins}</dd>
           </div>
           <div className="rounded-xl bg-bg-deep/60 px-2 py-2">
-            <dt className="text-xs text-muted">Labākā vieta</dt>
+            <dt className="text-xs whitespace-nowrap text-muted">Labākā vieta</dt>
             <dd className="text-lg font-semibold tabular-nums">{best != null ? `${best}.` : "—"}</dd>
           </div>
         </dl>
@@ -321,7 +347,7 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
         <h3 id="season-bars" className="text-base">
           Turnīrs pēc turnīra
         </h3>
-        <p className="mt-0.5 text-sm text-muted">Punkti no kārtu skaita katrā turnīrā, vecākais kreisajā pusē. Tumšie stabiņi — izpildīta klases norma, līnija — 75%. Pieskaries stabiņam.</p>
+        <p className="mt-0.5 text-sm text-muted">Punkti no kārtu skaita katrā turnīrā, vecākais kreisajā pusē. Tumšie stabiņi — izpildīta klases norma, līnija — 75%. Izvēlies stabiņu.</p>
         <div className="relative mt-4 h-32">
           <div aria-hidden className="absolute inset-x-0 top-1/4 border-t border-dashed border-line" />
           <span aria-hidden className="absolute right-0 bg-surface pl-1 text-[11px] text-muted" style={{ top: "calc(25% - 0.6rem)" }}>
@@ -345,7 +371,7 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
                     className={
                       "block w-full rounded-t-[6px] rounded-b-[2px] transition-shadow " +
                       (bar.met ? "bg-chart " : "bg-chart-soft ") +
-                      (on ? "ring-2 ring-ink ring-offset-2 ring-offset-surface" : "group-hover:ring-1 group-hover:ring-line")
+                      (on ? "ring-2 ring-muted/50 ring-offset-2 ring-offset-surface" : "group-hover:ring-1 group-hover:ring-line")
                     }
                     style={{ height: `${Math.max(4, bar.share)}%` }}
                   />
@@ -354,7 +380,7 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
             })}
           </div>
         </div>
-        <div aria-hidden className="mt-1 flex gap-1.5 text-center text-[10px] text-muted tabular-nums">
+        <div aria-hidden className="mt-1 flex gap-1.5 text-center text-[11px] text-muted tabular-nums">
           {bars.map((bar) => (
             <span key={bar.t.id} className={"min-w-0 flex-1 truncate" + (picked?.t.id === bar.t.id ? " font-semibold text-ink" : "")}>
               {bar.t.endDate ? `${bar.t.endDate.slice(8, 10)}.${bar.t.endDate.slice(5, 7)}.` : ""}
@@ -368,7 +394,7 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
             </span>
             <span className="text-muted">
               {" "}
-              · {tidy(picked.t.name)}
+              · {compactTournamentName(picked.t.name)}
               {picked.t.endDate ? ` · ${formatDate(picked.t.endDate)}` : ""}
               {picked.t.rank ? ` · ${picked.t.rank}. vieta` : ""}
               {picked.met ? " · norma izpildīta" : ""}
