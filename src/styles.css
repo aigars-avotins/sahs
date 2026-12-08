@@ -345,20 +345,6 @@ html[data-theme="dark"] .journey-node[data-on="true"] .journey-dot {
 html[data-theme="dark"] .journey-gate-text {
   fill: #0f1a15;
 }
-.journey-bars span {
-  height: 4px;
-  flex: 1;
-  border-radius: 999px;
-  background: var(--color-line);
-  transition: background-color 300ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.journey-bars span[data-on="true"] {
-  background: var(--color-pine);
-}
-html[data-theme="dark"] .journey-bars span[data-on="true"] {
-  background: #8fceb0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   [data-js] [data-reveal] {
     opacity: 1;
@@ -368,8 +354,7 @@ html[data-theme="dark"] .journey-bars span[data-on="true"] {
   }
   .pill,
   .journey-dot,
-  .journey-label,
-  .journey-bars span {
+  .journey-label {
     transition: none;
   }
 }

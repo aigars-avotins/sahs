@@ -10,7 +10,7 @@ Spēlētājs: Valters Avotiņš, FIDE 11662255, klubs Rīgas Mats/A.Tihomirovs. 
 
 Aktuālais rāda notiekošo turnīru; ja tāda nav, tuvāko gaidāmo un pēdējo noslēgušos. Turnīra kartē: statusu, nosaukumu, datumu un vietu, punktus un vietu no dalībnieku skaita. Ja izloze ir publicēta, visredzamāk jābūt galdiņam, krāsai un kārtas sākuma laikam (ar “pēc N min”, ja chess-results dod datumu), tad pretiniekam. Ja pāra vēl nav, ir gaidīšanas stāvoklis. Turnīram, kurā vēl nav neviena rezultāta, vieta un punkti netiek rādīti. Poga “Paziņot telefonā” ir pašā nākamās partijas vai gaidīšanas kartē. Nākamā partija netiek atkārtota: zaļā josla galvenē Aktuālajā parādās tikai tad, kad nākamās partijas karte ir aizritināta, un turnīra kartē nav teikuma “Nākamā: …”; partiju sarakstā nākamā kārta ir iezīmēta ar “Nākamā”.
 
-Ja neviens turnīrs nenotiek, Aktuālais sākas ar sezonas kopsavilkumu: nākamās klases mērķis (“…7 kārtās (kā nākamajā turnīrā) tie ir 5½ punkti, vai arī jāizcīna 1. vieta.”; kārtu skaits no nākamā turnīra, kurā Valters pieteikts, ja tas publicēts, citādi 8) un rādītāji Nākamais, FIDE un Labākā. “Labākā” ir oficiālā vieta (chess-results “Rk.”), nevis dalītās vietas labākais gals; ja oficiālās vietas nav, ir “—”. Pēc tam nāk jaunākā turnīra karte, tad sezonas ceļš (“Valtera ceļš”), nākamie turnīri, klases un FIDE kartes. Noteikumu skaidrojumi ir aizvērtā rindā “Kā tas rēķināts”.
+Ja neviens turnīrs nenotiek, Aktuālais sākas ar sezonas kopsavilkumu: nākamās klases mērķis (“…7 kārtās (kā nākamajā turnīrā) tie ir 5½ punkti, vai arī jāizcīna 1. vieta.”; kārtu skaits no nākamā turnīra, kurā Valters pieteikts, ja tas publicēts, citādi 8) un rādītāji Nākamais, FIDE un Labākā. “Labākā” ir oficiālā vieta (chess-results “Rk.”), nevis dalītās vietas labākais gals; ja oficiālās vietas nav, ir “—”. Pēc tam nāk jaunākā turnīra karte, tad sezonas ceļš (“Valtera ceļš”: virs tā “N turnīri līdz šim”, zem tā kopējie punkti un nospēlētās partijas bez brīvkārtām un neierašanās), nākamie turnīri (arī pieteiktajiem saite uz chess-results; datums nosaukuma beigās netiek atkārtots), klases un FIDE kartes. Noteikumu skaidrojumi ir aizvērtā rindā “Kā tas rēķināts”.
 
 Brīvā kārta klases normā neskaitās, tāpat kā uzvara bez spēles; LŠF noteikumos par brīvajām kārtām nekas nav teikts. Ja tās ieskaitīšana mainītu normas iznākumu, pie normas ir piezīme, ka vērts pajautāt trenerim.
 
@@ -49,7 +49,7 @@ Bez FIDE numura šis kopsavilkums netiek rādīts. Pretinieka citu turnīru part
 
 Viena partija ir viena kompakta rinda: pretinieks, zem tā kārta, krāsas aplītis, galds un klubs; labajā malā rezultāta aplis 1, ½ vai 0 krāsā (zaļš, pelēks, sarkans). Vārds “Uzvara”, “Neizšķirts” vai “Zaudējums” ir blakus ciparam platākā ekrānā un vienmēr ekrāna lasītājam.
 
-“Partiju rezultāti” rāda visas turnīra kārtas: nospēlētās ar rezultātu, nākamo iezīmētu, pārējās tukšas.
+“Partiju rezultāti” rāda visas turnīra kārtas: nospēlētās ar rezultātu, nākamo iezīmētu, pārējās tukšas. Telefonā lauciņi sadala kartes platumu, lai visas kārtas redzamas bez ritināšanas. Turnīra kartē “Punkti” un “Vieta” parādās tikai tad, kad ir kāds no tiem; pirms 1. kārtas to nav. Galvenē vienmēr redzams “Atjaunots …” (vai “Dati …”, ja dati var būt novecojuši).
 
 Pretinieka vārds, klubs un kārtas rinda telefonā sākas vienā līnijā ar pirmo “Partiju rezultāti” lauciņu.
 

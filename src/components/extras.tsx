@@ -318,15 +318,18 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
         {entered.map((tournament) => (
           <li key={tournament.id} className="text-sm">
             <span className="mr-2 rounded-full bg-pine px-2 py-0.5 text-xs font-medium text-white">Pieteikts</span>
-            <span className="font-medium">{tournament.name.replace(/[“”]/g, "")}</span>
+            <span className="font-medium">{tournament.name.replace(/[“”]/g, "").replace(/\s*\(\d{2}\.\d{2}\.\d{4}\)\s*$/, "")}</span>
             <span className="block text-muted tabular-nums">{formatDate(tournament.startDate || tournament.endDate)}</span>
+            <a className="inline-flex h-9 items-center gap-1 font-medium text-pine" href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
+              chess-results <ExternalLink className="size-3.5" aria-hidden />
+            </a>
           </li>
         ))}
         {rows.map((row) => (
           <li key={row.id} className="text-sm">
             <span className="mr-2 rounded-full bg-bg-deep px-2 py-0.5 text-xs font-medium text-muted">Nav pieteikts</span>
             {row.fideRated ? <span className="mr-2 rounded-full bg-pine-soft px-2 py-0.5 text-xs font-medium text-pine">FIDE reitings</span> : null}
-            <span className="font-medium">{row.name.replace(/[“”]/g, "")}</span>
+            <span className="font-medium">{row.name.replace(/[“”]/g, "").replace(/\s*\(\d{2}\.\d{2}\.\d{4}\)\s*$/, "")}</span>
             <span className="block text-muted">
               <span className="tabular-nums">
                 {formatDate(row.startDate)}

@@ -555,7 +555,7 @@ function TopBar({
                 ) : (
                   <>
                     {stale ? <CloudOff className="mr-1 inline size-3.5 align-[-2px]" aria-label="Dati var būt novecojuši" /> : null}
-                    <span className="hidden sm:inline">{stale ? "Dati " : "Atjaunots "}</span>
+                    <span>{stale ? "Dati " : "Atjaunots "}</span>
                     {fresh}
                   </>
                 )}
@@ -1597,6 +1597,8 @@ function TournamentCard({
               ) : null}
             </p>
           </div>
+          {/* Before round 1 there are no points or place yet: show nothing rather than two dashes. */}
+          {tournament.points == null && tournament.rank == null ? null : (
           <dl className={"flex gap-4 tabular-nums sm:text-right " + (featured ? "text-base" : "text-sm")}>
             <div>
               <dt className="text-muted">Punkti</dt>
@@ -1625,6 +1627,7 @@ function TournamentCard({
               </dd>
             </div>
           </dl>
+          )}
           <ChevronDown className="hidden size-5 shrink-0 text-muted transition-transform group-open:rotate-180 sm:block" aria-hidden />
         </summary>
         <div className="border-t border-line px-4 py-3 sm:px-5">
@@ -2023,7 +2026,7 @@ function RoundLine({ games, scheduled, nextRound }: { games: Game[]; scheduled: 
   return (
     <div className="mb-3">
       <p className="mb-2 text-sm text-muted">Partiju rezultāti</p>
-      <ol className="flex gap-1.5 overflow-x-auto pb-1">
+      <ol className="flex max-w-full gap-1 pb-1 sm:gap-1.5">
         {rounds.map((round) => {
           const game = byRound.get(round);
           const score = game?.score ?? null;
@@ -2043,12 +2046,12 @@ function RoundLine({ games, scheduled, nextRound }: { games: Game[]; scheduled: 
                 : "border border-dashed border-line text-muted";
           const title = game ? `${round}. kārta: ${game.opponent}` : `${round}. kārta`;
           return (
-            <li key={round} className="shrink-0">
+            <li key={round} className="min-w-0 flex-1 sm:flex-none">
               <button
                 type="button"
                 disabled={!game}
                 onClick={() => game && flashTo(`g-${game.tournamentId}-${round}`)}
-                className={`grid h-12 w-9 grid-rows-2 place-items-center rounded-lg text-center tabular-nums transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] enabled:active:scale-90 ${tone}`}
+                className={`grid h-12 w-full max-w-9 sm:w-9 grid-rows-2 place-items-center rounded-lg text-center tabular-nums transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] enabled:active:scale-90 ${tone}`}
                 title={title}
               >
               {/* aria-label on a plain list item is not read out reliably; spell it out instead. */}

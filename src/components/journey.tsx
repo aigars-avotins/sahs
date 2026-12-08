@@ -96,6 +96,8 @@ type Station = {
   date: string;
   points: number;
   rounds: number;
+  /** Games actually played: byes and forfeits left out, like every other game count on the page. */
+  games: number;
   place: string;
   /** "IV", "III" when this tournament's class norm was met here. */
   gate: string;
@@ -118,6 +120,7 @@ function stationsOf(dossier: Dossier): Station[] {
         date: t.endDate,
         points: t.points ?? 0,
         rounds: t.roundsScheduled ?? t.games.length,
+        games: t.games.filter(isPlayed).length,
         place: `${place} vieta${t.fieldSize ? ` no ${t.fieldSize}` : ""}`,
         gate: norm?.met ? norm.target : "",
         note: norm
@@ -138,6 +141,7 @@ function stationsOf(dossier: Dossier): Station[] {
       date: "",
       points: 0,
       rounds: 0,
+      games: 0,
       place: "",
       gate: step.target,
       note: `${step.percent}% vai 1. vieta ${step.tournamentFor} turnīrā`,
@@ -181,7 +185,6 @@ export function Journey({ dossier }: { dossier: Dossier }) {
   const rider = useRef<SVGGElement>(null);
   const pointsOut = useRef<HTMLSpanElement>(null);
   const gamesOut = useRef<HTMLSpanElement>(null);
-  const bars = useRef<HTMLDivElement>(null);
   const activeRef = useRef(-1);
 
   useEffect(() => {
@@ -194,7 +197,7 @@ export function Journey({ dossier }: { dossier: Dossier }) {
 
   const played = stations.filter((station) => !station.goal);
   const cumPoints = played.reduce<number[]>((list, s) => [...list, (list.at(-1) ?? 0) + s.points], []);
-  const cumGames = played.reduce<number[]>((list, s) => [...list, (list.at(-1) ?? 0) + s.rounds], []);
+  const cumGames = played.reduce<number[]>((list, s) => [...list, (list.at(-1) ?? 0) + s.games], []);
   const legCount = Math.max(1, stations.length - 1);
 
   useDrive(
@@ -229,7 +232,6 @@ export function Journey({ dossier }: { dossier: Dossier }) {
       if (shown !== activeRef.current) {
         activeRef.current = shown;
         setActive(shown);
-        bars.current?.querySelectorAll("span").forEach((bar, i) => bar.setAttribute("data-on", String(i <= shown)));
       }
     },
     [layout, stations.length],
@@ -280,7 +282,7 @@ export function Journey({ dossier }: { dossier: Dossier }) {
         <div className="flex items-end justify-between gap-4">
           <div>
             <p className="readout text-pine" aria-hidden>
-              {legCount} posmi līdz mērķim
+              {played.length} {played.length % 10 === 1 && played.length % 100 !== 11 ? "turnīrs" : "turnīri"} līdz šim
             </p>
             <h2 id="cels-title" className="display-lg mt-1">
               Valtera <em className="serif-word">ceļš</em>
@@ -368,11 +370,6 @@ export function Journey({ dossier }: { dossier: Dossier }) {
           <p className="text-sm text-muted">
             {station.goal ? station.note : [`${formatPoints(station.points)} no ${station.rounds}`, station.place, station.note].filter(Boolean).join(" · ")}
           </p>
-        </div>
-        <div ref={bars} className="journey-bars mt-3 flex gap-1" aria-hidden>
-          {stations.map((s) => (
-            <span key={s.key} data-on="false" />
-          ))}
         </div>
         <p className="readout mt-2 sm:hidden" aria-hidden>
           Punkti <span className="text-ink">{formatPoints(cumPoints.at(-1) ?? 0)}</span> · Partijas{" "}
