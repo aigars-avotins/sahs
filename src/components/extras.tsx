@@ -12,6 +12,7 @@ import {
   gameMinutes,
   nextClassStep,
   normFor,
+  officialPlace,
   projectedPlace,
   seriesGroups,
   stageOf,
@@ -237,6 +238,12 @@ export function FideCard({ dossier }: { dossier: Dossier }) {
 
 /* ---------- 3. Shared place, tiebreaks, “with a win” ---------- */
 
+/** The official place (chess-results "Rk.", after tiebreaks), as "15." — null when not known. */
+function placeText(tournament: Tournament): string | null {
+  const rank = officialPlace(tournament);
+  return rank ? `${rank}.` : null;
+}
+
 export function PlaceShare({ tournament }: { tournament: Tournament }) {
   const placing = tournament.placing;
   if (!placing || placing.points == null) return null;
@@ -245,7 +252,7 @@ export function PlaceShare({ tournament }: { tournament: Tournament }) {
     <div className="mb-3 text-sm">
       <p>
         {shared
-          ? `Dalīta ${placing.from}.–${placing.to}. vieta: ${placing.tied} spēlētājiem ${pts(placing.points)}.`
+          ? `${placeText(tournament) ?? `${placing.from}.–${placing.to}.`} vieta. Ar tikpat punktiem (${pts(placing.points)}) bija ${placing.tied} spēlētāji, ${placing.from}.–${placing.to}. vieta.`
           : `${placing.from}. vieta ar ${pts(placing.points)}, neviens cits ar tikpat punktiem.`}
         {placing.ratingChange != null ? ` FIDE reitings ${placing.ratingChange > 0 ? "+" : ""}${placing.ratingChange.toLocaleString("lv")}.` : ""}
       </p>
@@ -478,7 +485,7 @@ export function SeriesCard({ dossier }: { dossier: Dossier }) {
                           {formatPoints(stage.points)}/{stage.roundsScheduled ?? stage.games.length}
                         </td>
                         <td className="py-1">
-                          {stage.placing && stage.placing.tied > 1 ? `${stage.placing.from}.–${stage.placing.to}.` : stage.rank ? `${stage.rank}.` : "—"}
+                          {placeText(stage) ?? (stage.placing && stage.placing.tied > 1 ? `${stage.placing.from}.–${stage.placing.to}.` : "—")}
                           {stage.fieldSize ? <span className="text-muted"> / {stage.fieldSize}</span> : null}
                         </td>
                       </tr>
@@ -544,7 +551,8 @@ async function shareImage(name: string, tournament: Tournament): Promise<"shared
   ctx.font = `400 48px ${sans}`;
   ctx.fillText(`punkti no ${rounds}`, 80, 930);
   const placing = tournament.placing;
-  const place = placing && placing.tied > 1 ? `${placing.from}.–${placing.to}.` : tournament.rank ? `${tournament.rank}.` : "";
+  // The official place after tiebreaks, not the points tie (11.–18.): that is what the result list says.
+  const place = placeText(tournament) ?? (placing && placing.tied > 1 ? `${placing.from}.–${placing.to}.` : "");
   if (place) {
     ctx.font = `600 120px ${serif}`;
     ctx.fillText(place, 600, 860);

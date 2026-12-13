@@ -109,6 +109,7 @@ export function byeFlip(tournament: Tournament, norm: NormResult): NormResult | 
 export function officialPlace(tournament: Tournament): number | null {
   if (tournament.rank != null && tournament.rank > 0) return tournament.rank;
   const placing = tournament.placing;
+  if (placing?.rank) return placing.rank;
   return placing && placing.tied === 1 ? placing.from : null;
 }
 

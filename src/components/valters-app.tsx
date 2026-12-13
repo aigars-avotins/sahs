@@ -651,14 +651,53 @@ function ThemeToggle({ className = "inline-flex" }: { className?: string }) {
  * the left from tablet width up (with the rook on top). The labels are visible in both.
  */
 function SideNav({ tab, onTab }: { tab: PageTab; onTab: (tab: PageTab) => void }) {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const isField = (target: EventTarget | null) => target instanceof HTMLElement && target.matches("input, textarea, select, [contenteditable]");
+    // iOS Safari (above all the home-screen app) can leave fixed bars where the keyboard's top edge
+    // was, or where they were before the share sheet, so the bar floats mid-screen and scrolls with
+    // the page. A one-pixel scroll there and back makes it place them again.
+    let timer = 0;
+    const settle = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const y = window.scrollY;
+        window.scrollTo(window.scrollX, y + 1);
+        window.scrollTo(window.scrollX, y);
+      }, 250);
+    };
+    const onIn = (event: FocusEvent) => {
+      if (isField(event.target)) setTyping(true);
+    };
+    const onOut = (event: FocusEvent) => {
+      if (!isField(event.target)) return;
+      setTyping(false);
+      settle();
+    };
+    const onShow = () => {
+      if (document.visibilityState === "visible") settle();
+    };
+    document.addEventListener("focusin", onIn);
+    document.addEventListener("focusout", onOut);
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("pageshow", settle);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("focusin", onIn);
+      document.removeEventListener("focusout", onOut);
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("pageshow", settle);
+    };
+  }, []);
   function pick(id: PageTab) {
     onTab(id);
     window.scrollTo({ top: 0 });
   }
+  // While typing on a phone the bar would sit on top of the keyboard: it steps aside.
   return (
     <nav
       aria-label="Sadaļas"
-      className="card fixed inset-x-3 bottom-3 z-30 flex justify-around gap-1 p-2 md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-20 md:flex-col md:justify-start md:gap-1.5 md:px-1.5 md:py-3"
+      className={(typing ? "max-md:hidden " : "") + "card fixed inset-x-3 bottom-3 z-30 flex justify-around gap-1 p-2 md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-20 md:flex-col md:justify-start md:gap-1.5 md:px-1.5 md:py-3"}
     >
       <button
         type="button"

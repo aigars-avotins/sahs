@@ -11,6 +11,9 @@ test("ranking list: shared place, named tiebreaks, own class and every player's 
   assert.equal(placing.from, 27);
   assert.equal(placing.to, 32);
   assert.equal(placing.tied, 6);
+  // The official place after tiebreaks is the single place to show (shared image, series table).
+  assert.equal(placing.rank, 30);
+  assert.equal(officialPlace({ rank: null, placing } as unknown as Tournament), 30);
   assert.equal(placing.points, 3);
   assert.equal(placing.ownClass, "III");
   assert.deepEqual(placing.tiebreaks.map((tb) => tb.label), ["Buhholcs bez vājākā", "Buhholcs (2. variants)", "Progresīvais punktu skaits"]);

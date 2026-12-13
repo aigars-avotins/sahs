@@ -228,7 +228,14 @@ export async function scrapeDossier(source: SourceContext): Promise<Extract<Load
   };
 }
 
-async function tournamentData(source: SourceContext, hit: SearchHit, today: string, onActive: (active: boolean) => void) {
+class IdentityMismatch extends Error {}
+
+async function tournamentData(source: SourceContext, found: SearchHit, today: string, onActive: (active: boolean) => void) {
+  // Before round 1 the organiser may re-sort the start list, and the start number from the hourly
+  // search then belongs to someone else. A corrected number found below holds until the search changes.
+  const fixKey = `snrfix:${found.id}:${found.snr}`;
+  const moved = source.peek<{ snr: string; playerHref: string }>(fixKey);
+  let hit: SearchHit = moved ? { ...found, ...moved } : found;
   const cached = await source.memo(`meta:v2:${hit.id}`, META_TTL, async () => parseTournamentMeta(await tournamentMetaHtml(source, hit.id)), { keepStale: true });
   // Copy: the memoized value is shared state and must not absorb local fallbacks.
   const meta = { ...cached, location: cached.location || EXTRA_PLACE[hit.id] || "" };
@@ -242,12 +249,25 @@ async function tournamentData(source: SourceContext, hit: SearchHit, today: stri
   onActive(active);
   // The final round's result often appears after the last visit of the day: re-check hourly for a few days.
   const justEnded = !active && Boolean(endDate) && endDate < today && endDate >= daysBefore(today, FINISH_DAYS);
-  const card = await source.memo(`card:${hit.id}`, active ? ACTIVE_TTL : justEnded ? FINISH_TTL : HISTORY_TTL, async () => {
-    const parsed = parsePlayerCard((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=9&snr=${hit.snr}`)).html);
+  const cardTtl = active ? ACTIVE_TTL : justEnded ? FINISH_TTL : HISTORY_TTL;
+  const loadCard = (snr: string) => async () => {
+    const parsed = parsePlayerCard((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=9&snr=${snr}`)).html);
     const normalize = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z]/g, "");
-    if (normalize(parsed.name) !== normalize(hit.name)) throw new Error("Spēlētāja identitāte neatbilst; iepriekšējie dati saglabāti.");
+    if (normalize(parsed.name) !== normalize(hit.name)) throw new IdentityMismatch("Spēlētāja identitāte neatbilst; iepriekšējie dati saglabāti.");
     return parsed;
-  }, { keepStale: !active });
+  };
+  let card: CardParse;
+  try {
+    card = await source.memo(`card:${hit.id}`, cardTtl, loadCard(hit.snr), { keepStale: !active });
+  } catch (error) {
+    if (!(error instanceof IdentityMismatch)) throw error;
+    // The start number moved: ask the search again (not from its cache) for this tournament.
+    const fresh = (await searchFide(source, FIDE_ID))?.find((row) => row.id === hit.id);
+    if (!fresh || fresh.snr === hit.snr) throw error;
+    card = await source.memo(`card:${hit.id}`, cardTtl, loadCard(fresh.snr), { keepStale: !active });
+    hit = { ...hit, snr: fresh.snr, playerHref: fresh.playerHref };
+    await source.memo(fixKey, HISTORY_TTL, async () => ({ snr: fresh.snr, playerHref: fresh.playerHref }));
+  }
   let next: NextGame | null = null;
   let neighbors = null;
   let placing: Placing | null = null;

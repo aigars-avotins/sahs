@@ -836,6 +836,7 @@ export function parsePlacing(html: string, playerName: string, snr: string | und
     from: ranks.length ? Math.min(...ranks) : me.rank,
     to: ranks.length ? Math.max(...ranks) : me.rank,
     tied: Math.max(1, same.length),
+    rank: me.rank,
     points: me.points,
     tiebreaks: tbColumns
       .map(({ index, n }) => ({ label: tbNames.get(n) ?? `Papildrādītājs ${n}`, value: cellText(me.cells[index] ?? "") }))

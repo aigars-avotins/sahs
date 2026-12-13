@@ -41,7 +41,9 @@ Visi aprēķini ir `src/lib/chess/progress.ts`, attēlojums `src/components/extr
 - **Pretinieka diena**: viņa šī turnīra rezultāti un kopīgie pretinieki ar Valteru.
 - **Mērķis turnīram** glabājas tikai šajā ierīcē (`localStorage`).
 - **Brīvā kārta normā** netiek skaitīta (`games.filter(isPlayed)`), jo LŠF par to nekā nesaka; `byeFlip` pārrēķina normu ar brīvo kārtu kā partiju un piezīmi rāda tikai tad, ja iznākums mainās.
-- **Labākā vieta** (`bestPlace`, `officialPlace`) ņem oficiālo vietu `rank`; ja tās nav, tabulas vietu tikai tad, ja tā nav dalīta.
+- **Labākā vieta** (`bestPlace`, `officialPlace`) ņem oficiālo vietu `rank`; ja tās nav, rezultātu tabulas “Rk.” (`placing.rank`), un tikai tad tabulas vietu, ja tā nav dalīta. Arī kopīgojamajā attēlā, sērijas tabulā un vietas teikumā (“15. vieta. Ar tikpat punktiem … 11.–18. vieta.”) galvenā ir oficiālā vieta pēc papildrādītājiem, nevis punktu vienādības diapazons.
+- **Starta numurs** (`snr`) nāk no meklēšanas, kas glabājas stundu. Pirms 1. kārtas rīkotājs var pārkārtot starta sarakstu; ja spēlētāja kartē tad ir cits vārds, lapa uzreiz meklē vēlreiz (bez keša), ņem jauno numuru un to atceras (`snrfix:`), kamēr turnīrs notiek. Tikai ja arī jaunajā meklēšanā numurs nemainās, paliek kļūda “Spēlētāja identitāte neatbilst”.
+- **Apakšējā josla telefonā**: kamēr raksta meklēšanas laukā, tā ir paslēpta (citādi tā stāv virs tastatūras); pēc tastatūras aizvēršanas, atgriežoties lapā vai pēc dalīšanās loga lapa par 1 px paritina un atpakaļ, jo iOS Safari (sevišķi sākuma ekrāna lietotnē) mēdz atstāt fiksētās joslas ekrāna vidū.
 - **Turnīra puses un kārtas** (`insights.ts`): `phaseFinding` (vismaz 6 partijas katrā pusē, starpība vismaz 15 procentpunkti), `byRound` un `opponentsByHalf`. Pretinieka spēku mēra ar viņa punktiem turnīra beigās daļā no kārtām, tikai noslēgušos turnīros (visām kārtām ir rezultāts).
 
 ## Malas kešs un izvietošana

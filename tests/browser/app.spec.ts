@@ -44,6 +44,14 @@ for (const width of [375, 768, 1440]) {
       await expectNoWideElements(page);
       await page.getByRole("button", { name: "Pretinieki", exact: true }).click();
       await expect(page.getByRole("button", { name: "Pretinieki", exact: true })).toHaveAttribute("aria-current", "page");
+      if (width < 768) {
+        // While typing, the phone's bottom bar steps aside from the keyboard and comes back after.
+        const nav = page.getByRole("navigation", { name: "Sadaļas" });
+        await page.getByRole("textbox", { name: "Meklēt pretinieku vai klubu" }).focus();
+        await expect(nav).toBeHidden();
+        await page.getByRole("textbox", { name: "Meklēt pretinieku vai klubu" }).blur();
+        await expect(nav).toBeVisible();
+      }
       await page.getByRole("button", { name: /Bērziņš, Jānis/ }).click();
       await expect(page.getByRole("heading", { name: "Bērziņš, Jānis" })).toBeVisible();
       await page.getByRole("button", { name: "Statistika", exact: true }).click();

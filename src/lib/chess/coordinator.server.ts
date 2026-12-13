@@ -233,7 +233,7 @@ export class SourceCoordinator {
       // Bound storage; keep source pages for tournaments still in the dossier.
       const ids = new Set([...result.dossier.tournaments, ...(result.dossier.upcoming ?? [])].map(t => t.id));
       for (const key of Object.keys(state.entries)) {
-        const id = key.match(/^(?:card|meta:shown|meta:open|meta:v2|meta|round|standings|ranking|final|sched|field|opp|oppday|seen):(\d+)/)?.[1];
+        const id = key.match(/^(?:card|meta:shown|meta:open|meta:v2|meta|round|standings|ranking|final|sched|field|opp|oppday|seen|snrfix):(\d+)/)?.[1];
         // Pages of upcoming candidates that were not shown (another level, unreadable) are kept for a
         // day, so the same candidates are not asked for again on every refresh.
         if (id && !ids.has(id)) {
@@ -242,7 +242,7 @@ export class SourceCoordinator {
         // Pairing pages, standings and pairing markers matter only while their tournament runs.
         // Superseded keys: tournament pages are now kept as meta:v2, rankings as ranking/final.
         else if (/^(?:meta:shown|standings|opp):/.test(key)) delete state.entries[key];
-        else if (/^(?:round|ranking|seen|oppday):/.test(key) && !liveIds.has(key.split(":")[1])) delete state.entries[key];
+        else if (/^(?:round|ranking|seen|oppday|snrfix):/.test(key) && !liveIds.has(key.split(":")[1])) delete state.entries[key];
         // Opponent lookups are not tied to a listed tournament; drop them once they would be refetched anyway.
         else if (/^(?:glance|opp):/.test(key) && this.now() - state.entries[key].at > HISTORY_TTL) delete state.entries[key];
       }

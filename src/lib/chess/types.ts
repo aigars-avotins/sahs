@@ -58,6 +58,8 @@ export type Placing = {
   from: number;
   to: number;
   tied: number;
+  /** Official place (chess-results "Rk."), decided by tiebreaks; missing in placings cached by older code. */
+  rank?: number;
   points: number | null;
   tiebreaks: Array<{ label: string; value: string }>;
   /** FIDE rating change shown by chess-results ("rtg+/-"), when the tournament is rated. */
