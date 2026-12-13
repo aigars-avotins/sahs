@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { CalendarPlus, CheckCircle2, ChevronRight, Clock, ExternalLink, Share2, Target } from "lucide-react";
 import { compactTournamentName, formatDate, formatPoints, shortTournamentName, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
 import { safeStorage } from "@/lib/storage";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { chessResultsHref } from "@/lib/chess/source-url";
 import {
   FIDE_FLOOR,
@@ -409,13 +410,15 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
                 </span>
                 {tournament.roundsScheduled ? ` · ${tournament.roundsScheduled} kārtas` : ""}
               </span>
-              <span className="mt-1 flex flex-wrap gap-x-4">
-                <a className="inline-flex h-9 items-center gap-1 font-medium text-pine" href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
-                  chess-results <ExternalLink className="size-3.5" aria-hidden />
-                </a>
-                <button type="button" className="inline-flex h-9 items-center gap-1 font-medium text-pine" onClick={() => downloadIcs(enteredAsRow(tournament))}>
-                  <CalendarPlus className="size-4" aria-hidden /> Kalendārā
-                </button>
+              <span className="mt-2 flex flex-wrap gap-2">
+                <GlassButton asChild size="sm" icon={<ExternalLink aria-hidden />} className="font-medium text-pine">
+                  <a href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
+                    chess-results
+                  </a>
+                </GlassButton>
+                <GlassButton size="sm" iconPosition="start" icon={<CalendarPlus aria-hidden />} className="font-medium text-pine" onClick={() => downloadIcs(enteredAsRow(tournament))}>
+                  Kalendārā
+                </GlassButton>
               </span>
             </li>
           ) : row ? (
@@ -431,13 +434,15 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
                 {row.rounds ? ` · ${row.rounds} kārtas` : ""}
                 {row.location ? ` · ${row.location}` : ""}
               </span>
-              <span className="mt-1 flex flex-wrap gap-x-4">
-                <a className="inline-flex h-9 items-center gap-1 font-medium text-pine" href={chessResultsHref(row.url)} target="_blank" rel="noreferrer">
-                  chess-results <ExternalLink className="size-3.5" aria-hidden />
-                </a>
-                <button type="button" className="inline-flex h-9 items-center gap-1 font-medium text-pine" onClick={() => downloadIcs(row)}>
-                  <CalendarPlus className="size-4" aria-hidden /> Kalendārā
-                </button>
+              <span className="mt-2 flex flex-wrap gap-2">
+                <GlassButton asChild size="sm" icon={<ExternalLink aria-hidden />} className="font-medium text-pine">
+                  <a href={chessResultsHref(row.url)} target="_blank" rel="noreferrer">
+                    chess-results
+                  </a>
+                </GlassButton>
+                <GlassButton size="sm" iconPosition="start" icon={<CalendarPlus aria-hidden />} className="font-medium text-pine" onClick={() => downloadIcs(row)}>
+                  Kalendārā
+                </GlassButton>
               </span>
             </li>
           ) : null,
@@ -596,19 +601,20 @@ export function ShareButton({ name, tournament }: { name: string; tournament: To
   const [state, setState] = useState("");
   if (tournament.points == null) return null;
   return (
-    <button
-      type="button"
-      className="mt-4 mr-5 inline-flex h-12 items-center gap-2 text-sm font-medium text-pine"
+    <GlassButton
+      size="lg"
+      iconPosition="start"
+      icon={<Share2 aria-hidden />}
+      className="mt-4 mr-3 px-4! text-sm font-medium text-pine"
       onClick={async () => {
         setState("…");
         const result = await shareImage(name, tournament);
         setState(result === "saved" ? "Attēls saglabāts" : result === "failed" ? "Neizdevās" : "");
       }}
     >
-      <Share2 className="size-4" aria-hidden />
       Dalīties ar rezultātu
-      {state ? <span className="font-normal text-muted">{state}</span> : null}
-    </button>
+      {state ? <span className="ml-1 font-normal text-muted">{state}</span> : null}
+    </GlassButton>
   );
 }
 
@@ -681,38 +687,39 @@ export function GoalLine({ tournament, light = false }: { tournament: Tournament
             : goal - points > left
               ? "Šoreiz vairs nevar sasniegt."
               : `Vajag vēl ${formatPoints(goal - points)} no ${left} ${roundWord(left)}.`}{" "}
-          <button type="button" className="underline underline-offset-4" onClick={() => setEditing(true)}>
+          <GlassButton size="sm" className={"ml-1 align-middle " + (light ? "text-white" : "")} onClick={() => setEditing(true)}>
             Mainīt
-          </button>
+          </GlassButton>
         </p>
       ) : editing || goal == null ? (
         <div>
           <p className={tone}>
             <Target className="mr-1 inline size-4 align-[-3px]" aria-hidden />
             {goal == null && !editing ? (
-              <button type="button" className="underline underline-offset-4" onClick={() => setEditing(true)}>
+              <GlassButton size="sm" className={"align-middle " + (light ? "text-white" : "")} onClick={() => setEditing(true)}>
                 Uzlikt mērķi šim turnīram
-              </button>
+              </GlassButton>
             ) : (
               "Cik punktu mērķis? (saglabājas tikai šajā ierīcē)"
             )}
           </p>
           {editing ? (
-            <div className="mt-1 flex flex-wrap gap-1.5">
+            <div className="mt-2 flex flex-wrap gap-2">
               {options.map((value) => (
-                <button
+                <GlassButton
                   key={value}
-                  type="button"
                   onClick={() => choose(value)}
-                  className={`h-9 min-w-9 rounded-lg px-2 text-sm tabular-nums ${light ? "border border-white/40 text-white" : "border border-line"} ${goal === value ? (light ? "bg-white text-pine" : "bg-pine text-white") : ""}`}
+                  aria-pressed={goal === value}
+                  material={goal === value ? "tinted" : "clear"}
+                  className={`min-w-10 px-3! tabular-nums ${goal === value ? (light ? "bg-white text-pine" : "bg-pine text-white") : light ? "text-white" : ""}`}
                 >
                   {formatPoints(value)}
-                </button>
+                </GlassButton>
               ))}
               {goal != null ? (
-                <button type="button" onClick={() => choose(null)} className="h-9 px-2 text-sm underline underline-offset-4">
+                <GlassButton onClick={() => choose(null)} className={light ? "text-white" : ""}>
                   Noņemt
-                </button>
+                </GlassButton>
               ) : null}
             </div>
           ) : null}

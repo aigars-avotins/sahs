@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { compactTournamentName, formatDate, formatPoints, isPlayed, shortTournamentName } from "@/lib/chess/parse";
 import { bestPlace, currentClass, nextClassStep, normFor } from "@/lib/chess/progress";
 import { sportClass } from "@/lib/chess/insights";
@@ -162,16 +163,12 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
         </p>
         <div className="flex items-center gap-1">
           {shift !== 0 ? (
-            <button type="button" onClick={() => { setShift(0); setPicked(null); }} className="mr-1 h-8 rounded-full px-3 text-sm font-medium text-pine">
+            <GlassButton onClick={() => { setShift(0); setPicked(null); }} size="sm" className="mr-1 text-pine">
               Šodien
-            </button>
+            </GlassButton>
           ) : null}
-          <button type="button" onClick={() => { setShift((v) => v - 1); setPicked(null); }} aria-label="Iepriekšējais mēnesis" className="inline-flex size-10 items-center justify-center rounded-full">
-            <ChevronLeft className="size-5" aria-hidden />
-          </button>
-          <button type="button" onClick={() => { setShift((v) => v + 1); setPicked(null); }} aria-label="Nākamais mēnesis" className="inline-flex size-10 items-center justify-center rounded-full">
-            <ChevronRight className="size-5" aria-hidden />
-          </button>
+          <GlassButton onClick={() => { setShift((v) => v - 1); setPicked(null); }} aria-label="Iepriekšējais mēnesis" icon={<ChevronLeft aria-hidden />} className="size-10 px-0!" />
+          <GlassButton onClick={() => { setShift((v) => v + 1); setPicked(null); }} aria-label="Nākamais mēnesis" icon={<ChevronRight aria-hidden />} className="size-10 px-0!" />
         </div>
       </div>
       <div className="card px-3 py-4 sm:px-4">
@@ -242,14 +239,11 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
       </p>
       </div>
       {monthList.length ? (
-        <button
-          type="button"
-          onClick={() => setGridOpen((open) => !open)}
-          aria-expanded={gridOpen}
-          className="order-2 mt-2 h-11 self-start px-1 text-sm font-medium text-pine lg:hidden"
-        >
-          {gridOpen ? "Paslēpt mēneša kalendāru" : "Rādīt mēneša kalendāru"}
-        </button>
+        <span className="order-2 mt-2 self-start lg:hidden">
+          <GlassButton onClick={() => setGridOpen((open) => !open)} aria-expanded={gridOpen} className="font-medium text-pine">
+            {gridOpen ? "Paslēpt mēneša kalendāru" : "Rādīt mēneša kalendāru"}
+          </GlassButton>
+        </span>
       ) : null}
       {monthList.length ? (
         <section aria-labelledby="month-list" className="card order-1 px-4 py-3 lg:order-2 lg:mt-4">
