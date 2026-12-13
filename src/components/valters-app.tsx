@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { Rook } from "@/components/rook";
 import { Hero, RoundClock } from "@/components/hero";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { GlassLens } from "@/components/liquid-glass/glass-lens";
 import { CalendarPanel, NextCard, SeasonGlance, SeasonNumbers } from "@/components/panels";
 import { PhaseHeadline, RoundChart } from "@/components/stats-rounds";
 import { flashTo, useReveals } from "@/lib/motion";
@@ -511,7 +513,7 @@ function TopBar({
         <div
           className={
             "grid grid-cols-[auto_minmax(0,1fr)_auto] items-stretch gap-x-3 md:grid-cols-[minmax(0,1fr)_auto] " +
-            (compact ? "h-10 grid-rows-1" : "h-11 grid-rows-[minmax(0,1fr)_auto] sm:h-14")
+            (compact ? "h-10 grid-rows-1" : "h-14 grid-rows-[minmax(0,1fr)_auto]")
           }
         >
           <button
@@ -533,28 +535,29 @@ function TopBar({
             {DISPLAY_NAME}
           </h1>
           <div className={"flex w-full shrink-0 justify-end gap-2 " + (compact ? "items-center self-center" : "items-start self-start")}>
-            <button
-              type="button"
+            {/* Liquid Glass UI buttons: clear glass that bends the page behind it. */}
+            <GlassButton
               onClick={onRefresh}
               disabled={loading}
               aria-busy={loading}
               aria-label={loading ? "Atjauno" : "Atjaunot"}
-              className="glass inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full px-3 text-sm font-medium text-ink disabled:opacity-60 sm:px-4"
+              iconPosition="start"
+              icon={<RefreshCw className={loading ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden />}
+              className="min-w-10 px-3! font-medium sm:px-4!"
             >
-              <RefreshCw className={loading ? "size-4 animate-spin motion-reduce:animate-none" : "size-4"} />
               <span className="hidden sm:inline">{loading ? "Atjauno…" : "Atjaunot"}</span>
-            </button>
-            <button
-              type="button"
+            </GlassButton>
+            <GlassButton
               onClick={() => void alerts.toggle()}
               aria-pressed={alerts.enabled}
               aria-label={alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}
               title={alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}
-              className={"glass inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full text-sm font-medium lg:px-4 " + (alerts.enabled ? "text-pine" : "text-ink")}
+              iconPosition="start"
+              icon={alerts.enabled ? <BellRing aria-hidden /> : <Bell aria-hidden />}
+              className="min-w-10 px-3! font-medium lg:px-4!"
             >
-              {alerts.enabled ? <BellRing className="size-4" aria-hidden /> : <Bell className="size-4" aria-hidden />}
               <span className="hidden lg:inline">{alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}</span>
-            </button>
+            </GlassButton>
             {/* On a phone the theme switch is in the footer, so the header has room. */}
             <ThemeToggle className="hidden sm:inline-flex" />
           </div>
@@ -634,15 +637,15 @@ function ThemeToggle({ className = "inline-flex" }: { className?: string }) {
     window.dispatchEvent(new Event("valters-theme"));
   }
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-pressed={dark}
-      aria-label={dark ? "Gaišā tēma" : "Tumšā tēma"}
-      className={"glass size-10 shrink-0 items-center justify-center rounded-full " + className}
-    >
-      {dark ? <Sun className="size-4" aria-hidden /> : <Moon className="size-4" aria-hidden />}
-    </button>
+    <span className={className}>
+      <GlassButton
+        onClick={toggle}
+        aria-pressed={dark}
+        aria-label={dark ? "Gaišā tēma" : "Tumšā tēma"}
+        icon={dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
+        className="size-10 px-0!"
+      />
+    </span>
   );
 }
 
@@ -696,8 +699,8 @@ function SideNav({ tab, onTab }: { tab: PageTab; onTab: (tab: PageTab) => void }
   // While typing on a phone the bar would sit on top of the keyboard: it steps aside.
   return (
     <nav
-      aria-label="Sadaļas"
-      className={(typing ? "max-md:hidden " : "") + "glass fixed inset-x-3 bottom-3 z-30 flex justify-around gap-1 p-2 md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-20 md:flex-col md:justify-start md:gap-1.5 md:px-1.5 md:py-3"}
+      aria-label="Sadaļu josla"
+      className={(typing ? "max-md:hidden " : "") + "glass fixed inset-x-3 bottom-3 z-30 flex p-2 md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-20 md:flex-col md:justify-start md:px-1.5 md:py-3"}
     >
       <button
         type="button"
@@ -707,26 +710,32 @@ function SideNav({ tab, onTab }: { tab: PageTab; onTab: (tab: PageTab) => void }
       >
         <Rook tone="white" className="size-11" />
       </button>
-      {PAGE_TABS.map((item) => {
-        const Icon = item.icon;
-        const on = tab === item.id;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            aria-current={on ? "page" : undefined}
-            onClick={() => pick(item.id)}
-            className={
-              "grid min-w-0 flex-1 justify-items-center gap-0.5 rounded-2xl px-1 py-1.5 text-xs font-medium md:w-full md:flex-none md:gap-1 md:px-0 md:py-2.5 " +
-              (on ? "glass-tab text-ink" : "text-muted")
-            }
-          >
-            <Icon className="size-[22px]" strokeWidth={1.7} aria-hidden />
-            {/* Labels stay visible on the rail too: a flag or a clock alone does not say Tuvākie or Aktuālais. */}
-            <span className="max-w-full truncate">{item.label}</span>
-          </button>
-        );
-      })}
+      {/* Liquid Glass UI: the picked section is a glass lens that travels to the next one (GlassLens). */}
+      <div role="tablist" aria-label="Sadaļas" className="relative isolate flex flex-1 justify-around gap-1 md:flex-none md:flex-col md:justify-start md:gap-1.5">
+        <GlassLens value={tab} />
+        {PAGE_TABS.map((item) => {
+          const Icon = item.icon;
+          const on = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => pick(item.id)}
+              className={
+                "relative grid min-w-0 flex-1 justify-items-center gap-0.5 rounded-2xl px-1 py-1.5 text-xs font-medium md:w-full md:flex-none md:gap-1 md:px-0 md:py-2.5 " +
+                (on ? "text-ink [[data-glass-traveling]_&]:text-muted" : "text-muted")
+              }
+            >
+              {on ? <span data-glass-highlight aria-hidden className="glass-tab absolute inset-0 -z-10 rounded-2xl [[data-glass-moving]_&]:opacity-0" /> : null}
+              <Icon className="size-[22px]" strokeWidth={1.7} aria-hidden />
+              {/* Labels stay visible on the rail too: a flag or a clock alone does not say Tuvākie or Aktuālais. */}
+              <span className="max-w-full truncate">{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
     </nav>
   );
 }
