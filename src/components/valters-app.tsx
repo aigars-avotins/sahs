@@ -539,7 +539,7 @@ function TopBar({
               disabled={loading}
               aria-busy={loading}
               aria-label={loading ? "Atjauno" : "Atjaunot"}
-              className="card inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full px-3 text-sm font-medium text-ink disabled:opacity-60 sm:px-4"
+              className="glass inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full px-3 text-sm font-medium text-ink disabled:opacity-60 sm:px-4"
             >
               <RefreshCw className={loading ? "size-4 animate-spin motion-reduce:animate-none" : "size-4"} />
               <span className="hidden sm:inline">{loading ? "Atjauno…" : "Atjaunot"}</span>
@@ -550,7 +550,7 @@ function TopBar({
               aria-pressed={alerts.enabled}
               aria-label={alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}
               title={alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}
-              className={"card inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full text-sm font-medium lg:px-4 " + (alerts.enabled ? "text-pine" : "text-ink")}
+              className={"glass inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full text-sm font-medium lg:px-4 " + (alerts.enabled ? "text-pine" : "text-ink")}
             >
               {alerts.enabled ? <BellRing className="size-4" aria-hidden /> : <Bell className="size-4" aria-hidden />}
               <span className="hidden lg:inline">{alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}</span>
@@ -639,7 +639,7 @@ function ThemeToggle({ className = "inline-flex" }: { className?: string }) {
       onClick={toggle}
       aria-pressed={dark}
       aria-label={dark ? "Gaišā tēma" : "Tumšā tēma"}
-      className={"card size-10 shrink-0 items-center justify-center rounded-full " + className}
+      className={"glass size-10 shrink-0 items-center justify-center rounded-full " + className}
     >
       {dark ? <Sun className="size-4" aria-hidden /> : <Moon className="size-4" aria-hidden />}
     </button>
@@ -697,7 +697,7 @@ function SideNav({ tab, onTab }: { tab: PageTab; onTab: (tab: PageTab) => void }
   return (
     <nav
       aria-label="Sadaļas"
-      className={(typing ? "max-md:hidden " : "") + "card fixed inset-x-3 bottom-3 z-30 flex justify-around gap-1 p-2 md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-20 md:flex-col md:justify-start md:gap-1.5 md:px-1.5 md:py-3"}
+      className={(typing ? "max-md:hidden " : "") + "glass fixed inset-x-3 bottom-3 z-30 flex justify-around gap-1 p-2 md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-20 md:flex-col md:justify-start md:gap-1.5 md:px-1.5 md:py-3"}
     >
       <button
         type="button"
@@ -718,7 +718,7 @@ function SideNav({ tab, onTab }: { tab: PageTab; onTab: (tab: PageTab) => void }
             onClick={() => pick(item.id)}
             className={
               "grid min-w-0 flex-1 justify-items-center gap-0.5 rounded-2xl px-1 py-1.5 text-xs font-medium md:w-full md:flex-none md:gap-1 md:px-0 md:py-2.5 " +
-              (on ? "bg-panel text-ink" : "text-muted")
+              (on ? "glass-tab text-ink" : "text-muted")
             }
           >
             <Icon className="size-[22px]" strokeWidth={1.7} aria-hidden />
@@ -1082,7 +1082,6 @@ function NextGameBanner({
             </>
           )}
           {placeLine(tournament) ? <p className="mt-1 text-sm text-on-pine">Valters: {placeLine(tournament)}</p> : null}
-          <Neighbors tournament={tournament} light />
           <WinProjection tournament={tournament} light />
           <NormLine tournament={tournament} light />
           <GoalLine tournament={tournament} light />
@@ -1126,7 +1125,6 @@ function LiveStatus({ tournament, alerts }: { tournament: Tournament; alerts: Al
             : `Pēdējā: ${last.round}. kārta${last.board > 0 ? `, ${last.board}. galds` : ""}, ${colorName(last.color).toLocaleLowerCase("lv")}, pret ${personName(last.opponent)}.`}
         </p>
       ) : null}
-      <Neighbors tournament={tournament} />
       <div className="mt-2">
         <WinProjection tournament={tournament} />
         <NormLine tournament={tournament} />
@@ -1846,7 +1844,6 @@ function TournamentCard({
         </summary>
         <div className="border-t border-line px-4 py-3 sm:px-5">
           <MetaLine tournament={tournament} />
-          <Neighbors tournament={tournament} />
           <PlaceShare tournament={tournament} />
           <NormLine tournament={tournament} />
           {tournament.partial ? (
@@ -2219,18 +2216,6 @@ function MiniBoard({ color, className = "size-16" }: { color: PieceColor; classN
   );
 }
 
-function Neighbors({ tournament, light = false }: { tournament: Tournament; light?: boolean }) {
-  const rows = tournament.standings;
-  if (!rows || (!rows.above && !rows.below)) return null;
-  return (
-    <p className={`text-sm ${light ? "mt-2 text-on-pine" : "mb-3 text-muted"}`}>
-      {rows.above ? `Virs: ${rows.above.rank}. ${personName(rows.above.name)} (${formatPoints(rows.above.points)})` : "Neviens nav virs"}
-      {" · "}
-      {rows.below ? `Zem: ${rows.below.rank}. ${personName(rows.below.name)} (${formatPoints(rows.below.points)})` : "Neviens nav zem"}
-    </p>
-  );
-}
-
 /** One box per round of the tournament: results so far, the next round marked, the rest outlined. */
 function RoundLine({ games, scheduled, nextRound }: { games: Game[]; scheduled: number | null; nextRound?: number }) {
   const byRound = new Map(games.map((game) => [game.round, game]));
@@ -2306,12 +2291,6 @@ function summaryText(dossier: Dossier): string {
       if (next.startsAt) lines.push(`Sākums ${next.startsAt}.`);
     }
   }
-  if (tournament.standings?.above) {
-    lines.push(`Virs: ${tournament.standings.above.name}, ${formatPoints(tournament.standings.above.points)}.`);
-  }
-  if (tournament.standings?.below) {
-    lines.push(`Zem: ${tournament.standings.below.name}, ${formatPoints(tournament.standings.below.points)}.`);
-  }
   return lines.join(" ");
 }
 
@@ -2349,7 +2328,7 @@ function LiveDock({ dossier, tournament }: { dossier: Dossier; tournament: Tourn
   const bye = isBye(next.opponent);
   return (
     <div className="mx-auto max-w-[1400px] px-3 pb-2 sm:px-6">
-      <div className="flex items-center gap-3 rounded-2xl bg-pine px-3 py-2 text-white shadow-[0_16px_36px_-20px_rgb(30_74_56/0.8)] sm:px-4">
+      <div className="glass-pine flex items-center gap-3 rounded-2xl px-3 py-2 text-white sm:px-4">
         {bye ? null : <MiniBoard color={next.color} className="size-12 shrink-0" />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">
