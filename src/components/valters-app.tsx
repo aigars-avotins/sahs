@@ -23,7 +23,6 @@ import { Rook } from "@/components/rook";
 import { Hero, RoundClock } from "@/components/hero";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassLens } from "@/components/liquid-glass/glass-lens";
-import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { CalendarPanel, NextCard, SeasonGlance, SeasonNumbers } from "@/components/panels";
 import { PhaseHeadline, RoundChart } from "@/components/stats-rounds";
 import { flashTo, useReveals } from "@/lib/motion";
@@ -322,17 +321,15 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
           <p className="text-sm font-medium text-pine">chess-results.com</p>
           <h1 className="mt-2 text-4xl">{DISPLAY_NAME}</h1>
           <p className="mt-4 text-lg text-muted">{result.error}</p>
-          <GlassButton
+          <button
+            type="button"
             onClick={refresh}
             disabled={loading}
-            material="tinted"
-            size="lg"
-            iconPosition="start"
-            icon={<RefreshCw className={loading ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden />}
-            className="mt-6 bg-pine font-medium text-white"
+            className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-pine px-5 font-medium text-white disabled:opacity-60"
           >
+            <RefreshCw className={loading ? "size-4 animate-spin motion-reduce:animate-none" : "size-4"} />
             Mēģināt vēlreiz
-          </GlassButton>
+          </button>
         </div>
       </Shell>
     );
@@ -744,22 +741,24 @@ function SideNav({ tab, onTab }: { tab: PageTab; onTab: (tab: PageTab) => void }
 }
 
 function AlertButton({ alerts, onPine = false }: { alerts: AlertState; onPine?: boolean }) {
-  // On the green card: tinted white until switched on, then clear glass over the green.
-  const tinted = onPine ? !alerts.enabled : alerts.enabled;
-  const look = onPine ? (alerts.enabled ? "text-white" : "bg-white text-pine") : alerts.enabled ? "bg-pine text-white" : "";
+  const look = onPine
+    ? alerts.enabled
+      ? "border border-white/40 text-white"
+      : "bg-white text-pine"
+    : alerts.enabled
+      ? "border border-pine bg-white text-pine"
+      : "border border-line bg-surface";
   return (
     <div className="grid justify-items-start gap-1">
-      <GlassButton
+      <button
+        type="button"
         onClick={() => void alerts.toggle()}
         aria-pressed={alerts.enabled}
-        material={tinted ? "tinted" : "clear"}
-        size="lg"
-        iconPosition="start"
-        icon={alerts.enabled ? <BellRing aria-hidden /> : <Bell aria-hidden />}
-        className={"px-4! text-sm font-medium " + look}
+        className={"inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium " + look}
       >
+        {alerts.enabled ? <BellRing className="size-4" aria-hidden /> : <Bell className="size-4" aria-hidden />}
         {alerts.enabled ? "Paziņojumi ieslēgti" : "Paziņot telefonā"}
-      </GlassButton>
+      </button>
     </div>
   );
 }
@@ -1210,25 +1209,30 @@ function StatsView({ dossier }: { dossier: Dossier }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <fieldset className="min-w-0">
           <legend className="mb-2 text-sm font-medium">Gads</legend>
-          <GlassTabs
-            aria-label="Gads"
-            size="lg"
-            value={year}
-            onValueChange={setYear}
-            className="max-w-full overflow-x-auto"
-            options={[{ value: "all", label: "Visi" }, ...years.map((item) => ({ value: item, label: item }))]}
-          />
+          <div className="flex flex-wrap gap-2">
+            <FilterChip pressed={year === "all"} onClick={() => setYear("all")}>
+              Visi
+            </FilterChip>
+            {years.map((item) => (
+              <FilterChip key={item} pressed={year === item} onClick={() => setYear(item)}>
+                {item}
+              </FilterChip>
+            ))}
+          </div>
         </fieldset>
         <fieldset className="min-w-0">
           <legend className="mb-2 text-sm font-medium">Temps</legend>
-          <GlassTabs
-            aria-label="Temps"
-            size="lg"
-            value={pace}
-            onValueChange={setPace}
-            className="max-w-full overflow-x-auto"
-            options={[{ value: "all", label: "Visi" }, { value: "rapid", label: "Rapids" }, { value: "other", label: "Citi" }]}
-          />
+          <div className="flex flex-wrap gap-2">
+            <FilterChip pressed={pace === "all"} onClick={() => setPace("all")}>
+              Visi
+            </FilterChip>
+            <FilterChip pressed={pace === "rapid"} onClick={() => setPace("rapid")}>
+              Rapids
+            </FilterChip>
+            <FilterChip pressed={pace === "other"} onClick={() => setPace("other")}>
+              Citi
+            </FilterChip>
+          </div>
         </fieldset>
       </div>
 
@@ -1638,36 +1642,41 @@ function Board({ dossier, part }: { dossier: Dossier; part: "tournaments" | "opp
           <div className="grid gap-3 sm:grid-cols-2">
             <fieldset className="min-w-0">
               <legend className="mb-2 text-sm font-medium">Gads</legend>
-              <GlassTabs
-            aria-label="Gads"
-            size="lg"
-            value={year}
-            onValueChange={setYear}
-            className="max-w-full overflow-x-auto"
-            options={[{ value: "all", label: "Visi" }, ...years.map((item) => ({ value: item, label: item }))]}
-          />
+              <div className="flex flex-wrap gap-2">
+                <FilterChip pressed={year === "all"} onClick={() => setYear("all")}>
+                  Visi
+                </FilterChip>
+                {years.map((item) => (
+                  <FilterChip key={item} pressed={year === item} onClick={() => setYear(item)}>
+                    {item}
+                  </FilterChip>
+                ))}
+              </div>
             </fieldset>
             <fieldset className="min-w-0">
               <legend className="mb-2 text-sm font-medium">Temps</legend>
-              <GlassTabs
-            aria-label="Temps"
-            size="lg"
-            value={pace}
-            onValueChange={setPace}
-            className="max-w-full overflow-x-auto"
-            options={[{ value: "all", label: "Visi" }, { value: "rapid", label: "Rapids" }, { value: "other", label: "Citi" }]}
-          />
+              <div className="flex flex-wrap gap-2">
+                <FilterChip pressed={pace === "all"} onClick={() => setPace("all")}>
+                  Visi
+                </FilterChip>
+                <FilterChip pressed={pace === "rapid"} onClick={() => setPace("rapid")}>
+                  Rapids
+                </FilterChip>
+                <FilterChip pressed={pace === "other"} onClick={() => setPace("other")}>
+                  Citi
+                </FilterChip>
+              </div>
             </fieldset>
           </div>
         ) : (
-          <GlassTabs
-            aria-label="Kārtošana"
-            size="lg"
-            value={opponentSort}
-            onValueChange={setOpponentSort}
-            className="max-w-full overflow-x-auto"
-            options={[{ value: "games", label: "Pēc partijām" }, { value: "name", label: "Pēc vārda" }]}
-          />
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Kārtošana">
+            <FilterChip pressed={opponentSort === "games"} onClick={() => setOpponentSort("games")}>
+              Pēc partijām
+            </FilterChip>
+            <FilterChip pressed={opponentSort === "name"} onClick={() => setOpponentSort("name")}>
+              Pēc vārda
+            </FilterChip>
+          </div>
         )}
         {needle ? (
           <p className="px-4 text-sm text-muted">
@@ -2159,6 +2168,30 @@ function Glance({ glance }: { glance: OpponentGlance }) {
   );
 }
 
+function FilterChip({
+  pressed,
+  onClick,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={
+        "h-12 rounded-full px-4 text-sm font-medium " +
+        (pressed ? "bg-pine text-white" : "border border-line bg-surface")
+      }
+    >
+      {children}
+    </button>
+  );
+}
+
 function initials(name: string): string {
   const [surname, given] = name.split(",").map((part) => part.trim());
   const first = surname?.[0] ?? "";
@@ -2282,16 +2315,19 @@ function CopySummary({ dossier, compact = false }: { dossier: Dossier; compact?:
     window.setTimeout(() => setDone(false), 1600);
   }
   return (
-    <GlassButton
+    <button
+      type="button"
       aria-label="Kopēt kopsavilkumu"
       onClick={() => void copy()}
-      size="lg"
-      iconPosition="start"
-      icon={<Copy aria-hidden />}
-      className={(compact ? "shrink-0 px-3! text-white" : "px-4!") + " text-sm font-medium"}
+      className={
+        compact
+          ? "inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-white/15 px-3 text-sm font-medium"
+          : "inline-flex h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium"
+      }
     >
+      <Copy className="size-4" aria-hidden />
       {done ? "Nokopēts" : compact ? "Kopsavilkums" : "Kopēt kopsavilkumu"}
-    </GlassButton>
+    </button>
   );
 }
 
