@@ -39,7 +39,7 @@ Visi aprēķini ir `src/lib/chess/progress.ts`, attēlojums `src/components/extr
 - **Dienas grafiks** no “Playing schedule” (`art=14`), beigu laiks = pēdējās kārtas sākums + aptuvenais partijas ilgums no laika kontroles.
 - **Nākamie turnīri** no `fed.aspx?fed=LAT`, filtrēti pēc Valtera klases līmeņa; “Pieteikts”, ja turnīrs jau ir viņa meklēšanas rezultātos; pieteiktie un nepieteiktie vienā sarakstā pēc sākuma datuma; `.ics` kalendāram visiem, arī pieteiktajiem. Nosaukumiem sarakstos (`shortTournamentName`) noņem pēdiņas un datumu beigās, arī bez iekavām.
 - **Sērijas** (piemēram, “Build Your Dreams” posmi) grupētas pēc nosaukuma sākuma.
-- **Rezultāta attēls** (1080×1350 PNG, `navigator.share` vai lejupielāde): fonā lapas šaha galdiņa foto (`/bg.jpg`) zem tumši zaļa pārklājuma; bez datu avota uzraksta.
+- **Rezultāta attēls** (1080×1350 PNG, `navigator.share` vai lejupielāde): fonā lapas šaha galdiņa foto (`/bg.jpg`) zem tumši zaļa pārklājuma; augšā torņa ikona (`/icon-512.png`), vārds un FIDE numurs; bez datu avota uzraksta.
 - **Pretinieka diena**: viņa šī turnīra rezultāti un kopīgie pretinieki ar Valteru.
 - **Mērķis turnīram** glabājas tikai šajā ierīcē (`localStorage`).
 - **Brīvā kārta normā** netiek skaitīta (`games.filter(isPlayed)`), jo LŠF par to nekā nesaka; `byeFlip` pārrēķina normu ar brīvo kārtu kā partiju un piezīmi rāda tikai tad, ja iznākums mainās.

@@ -19,6 +19,7 @@ import {
   type NormResult,
 } from "@/lib/chess/progress";
 import { sportClass } from "@/lib/chess/insights";
+import { PLAYER } from "@/lib/chess/config";
 import type { Dossier, Game, NextGame, Tournament, Upcoming } from "@/lib/chess/types";
 
 const box = "min-w-0 card p-4";
@@ -536,25 +537,47 @@ async function shareImage(name: string, tournament: Tournament): Promise<"shared
   } catch {
     // No photo: the plain green stays.
   }
+  // Header: the site's rook tile, the name and the FIDE number beside it.
+  try {
+    const rook = new Image();
+    rook.src = "/icon-512.png";
+    await rook.decode();
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(80, 80, 144, 144, 32);
+    ctx.clip();
+    ctx.drawImage(rook, 80, 80, 144, 144);
+    ctx.restore();
+    ctx.strokeStyle = "rgb(255 255 255 / 0.35)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(81, 81, 142, 142, 31);
+    ctx.stroke();
+  } catch {
+    // No icon: the name still starts at the same place.
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `600 60px ${serif}`;
+  ctx.fillText(name, 260, 150);
   ctx.fillStyle = "#d3e8dd";
-  ctx.font = `500 40px ${sans}`;
-  ctx.fillText(name, 80, 140);
+  ctx.font = `400 36px ${sans}`;
+  ctx.fillText(`FIDE ${PLAYER.fideId}`, 260, 205);
   ctx.fillStyle = "#ffffff";
   ctx.font = `600 64px ${serif}`;
   const title = shortTournamentName(tournament.name);
   const words = title.split(/\s+/);
   let line = "";
-  let y = 240;
+  let y = 340;
   for (const word of words) {
     const test = line ? `${line} ${word}` : word;
     if (ctx.measureText(test).width > 920 && line) {
       ctx.fillText(line, 80, y);
       line = word;
       y += 78;
-      if (y > 480) break;
+      if (y > 560) break;
     } else line = test;
   }
-  if (y <= 480) ctx.fillText(line, 80, y);
+  if (y <= 560) ctx.fillText(line, 80, y);
   ctx.fillStyle = "#d3e8dd";
   ctx.font = `400 38px ${sans}`;
   ctx.fillText(formatDate(tournament.endDate), 80, y + 70);
