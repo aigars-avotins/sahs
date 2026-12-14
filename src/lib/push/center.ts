@@ -1,4 +1,4 @@
-import { daySummaries, pairingBody, roundResults, pairingKeys, pairingTitle, type Announcement } from "../chess/alerts";
+import { announcements, toSend } from "../chess/alerts";
 import type { SqlLike } from "../chess/sql-store";
 import type { Dossier } from "../chess/types";
 import { createVapidKeys, fromBase64Url, sendPush, type PushTarget, type VapidKeys } from "./webpush";
@@ -11,8 +11,6 @@ const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla
 export const MAX_SUBSCRIPTIONS = 100;
 /** New subscriptions per hour for everyone together: the page is public. */
 export const SUBSCRIBE_RATE = 30;
-/** The same tag as the page's own notification, so one replaces the other instead of ringing twice. */
-export const PUSH_TAG = "valters-next";
 /** A send answered with these means the subscription is gone or not ours any more. */
 const GONE = new Set([400, 403, 404, 410]);
 
@@ -34,7 +32,7 @@ export function parseSubscription(input: unknown): PushTarget | null {
 }
 
 /**
- * Pairing notifications for phones whose page is closed. Lives in the Durable Object next to the
+ * Pairing, result and day-summary notifications for phones whose page is closed. Lives in the Durable Object next to the
  * source cache (same SQLite): every refresh hands it the new dossier, and each pairing not seen
  * before goes to every subscription once.
  */
@@ -47,6 +45,9 @@ export class PushCenter {
   ) {
     sql.exec("CREATE TABLE IF NOT EXISTS push_subscription (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS push_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    // 1: this phone wants only the next pairing, not results and day summaries. Added later.
+    const columns = sql.exec("PRAGMA table_info(push_subscription)").toArray().map((row) => String(row.name));
+    if (!columns.includes("only_pairings")) sql.exec("ALTER TABLE push_subscription ADD COLUMN only_pairings INTEGER NOT NULL DEFAULT 0");
   }
 
   private meta<T>(key: string): T | undefined {
@@ -85,12 +86,14 @@ export class PushCenter {
       if (count >= SUBSCRIBE_RATE) return "busy";
       this.setMeta("rate", { hour, count: count + 1 });
     }
+    const only = (input as { only?: unknown }).only === "pairings" ? 1 : 0;
     this.sql.exec(
-      "INSERT INTO push_subscription(endpoint, p256dh, auth, created) VALUES (?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth",
+      "INSERT INTO push_subscription(endpoint, p256dh, auth, created, only_pairings) VALUES (?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, only_pairings = excluded.only_pairings",
       target.endpoint,
       target.p256dh,
       target.auth,
       this.now(),
+      only,
     );
     return "ok";
   }
@@ -108,11 +111,7 @@ export class PushCenter {
    * call after a deploy only remembers what is already published, so nobody gets old news.
    */
   async announce(dossier: Dossier): Promise<{ fresh: number; sent: number }> {
-    const messages: Announcement[] = [
-      ...pairingKeys(dossier).map((key) => ({ key, title: pairingTitle(key), body: pairingBody(key) })),
-      ...roundResults(dossier),
-      ...daySummaries(dossier),
-    ];
+    const messages = announcements(dossier);
     const current = messages.map((message) => message.key);
     const known = this.meta<string[]>("announced");
     if (known == null) {
@@ -124,18 +123,23 @@ export class PushCenter {
     // Remembered before sending: a failure halfway must not send the rest twice.
     this.setMeta("announced", [...known, ...fresh].slice(-200));
     const targets = this.sql
-      .exec("SELECT endpoint, p256dh, auth FROM push_subscription")
+      .exec("SELECT endpoint, p256dh, auth, only_pairings FROM push_subscription")
       .toArray()
-      .map((row) => ({ endpoint: String(row.endpoint), p256dh: String(row.p256dh), auth: String(row.auth) }));
+      .map((row) => ({ endpoint: String(row.endpoint), p256dh: String(row.p256dh), auth: String(row.auth), onlyPairings: Number(row.only_pairings) === 1 }));
     if (!targets.length) return { fresh: fresh.length, sent: 0 };
     const keys = await this.keys();
     let sent = 0;
-    for (const message of messages.filter((item) => fresh.includes(item.key))) {
+    const gone = new Set<string>();
+    for (const message of toSend(messages.filter((item) => fresh.includes(item.key)))) {
       // Results and summaries keep their own tags: they must not replace the pairing still on screen.
-      const payload = JSON.stringify({ title: message.title, body: message.body, tag: message.tag ?? PUSH_TAG });
+      const payload = JSON.stringify({ title: message.title, body: message.body, tag: message.tag });
       for (const target of targets) {
+        if (gone.has(target.endpoint) || (target.onlyPairings && message.kind !== "pairing")) continue;
         const status = await sendPush(target, payload, keys, this.fetcher, this.now()).catch(() => 0);
-        if (GONE.has(status)) this.unsubscribe(target.endpoint);
+        if (GONE.has(status)) {
+          this.unsubscribe(target.endpoint);
+          gone.add(target.endpoint);
+        }
         else if (status >= 200 && status < 300) sent += 1;
       }
     }

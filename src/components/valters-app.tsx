@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Bell,
   BellRing,
@@ -24,12 +24,11 @@ import { Hero, RoundClock } from "@/components/hero";
 import { CalendarPanel, NextCard, SeasonGlance, SeasonNumbers } from "@/components/panels";
 import { PhaseHeadline, RoundChart } from "@/components/stats-rounds";
 import { flashTo, useReveals } from "@/lib/motion";
-import { ClassCard, FideCard, GoalLine, ProgressLines, NormLine, OppDay, PlaceShare, SeriesCard, ShareButton, Timetable, UpcomingList, WinProjection } from "@/components/extras";
+import { ClassCard, FideCard, GoalLine, ProgressLines, NormLine, OppDay, PlaceShare, SeriesCard, ShareButton, Timetable, UpcomingList, WinProjection, YearCard } from "@/components/extras";
 import {
   ALERT_KEY,
   freshPairings,
-  pairingBody,
-  pairingTitle,
+  pairingMessages,
   pairingKeys,
   rememberPairings,
   shouldWatch,
@@ -41,7 +40,7 @@ import { PLAYER } from "@/lib/chess/config";
 import { colourOutlook, isRunning, roundsSoFar } from "@/lib/chess/progress";
 import { getDossier } from "@/lib/chess/dossier";
 import { keepOfflineCopy } from "@/lib/offline";
-import { disablePush, enablePush } from "@/lib/push/client";
+import { PUSH_KINDS_KEY, disablePush, enablePush } from "@/lib/push/client";
 import { chessResultsHref } from "@/lib/chess/source-url";
 import {
   boardSplit,
@@ -76,6 +75,9 @@ import {
   pointsText,
   rigaInstant,
   compactTournamentName,
+  colorWord,
+  meetings,
+  resultWord,
 } from "@/lib/chess/parse";
 import { paceOf, scopedDossier, scoreRate } from "@/lib/chess/stats";
 import { safeStorage } from "@/lib/storage";
@@ -166,6 +168,9 @@ type AlertState = {
   enabled: boolean;
   note: string;
   toggle: () => void;
+  /** This phone wants only the next opponent, not results and day summaries. */
+  onlyPairings: boolean;
+  setOnlyPairings: (value: boolean) => void;
 };
 
 /** Client refresh during a tournament; the server's own source interval is the real limit. */
@@ -174,6 +179,15 @@ const LIVE_REFRESH_MS = 20_000;
 function usePairingAlerts(dossier: Dossier | null, refreshQuiet: () => Promise<void>): AlertState {
   const [enabled, setEnabled] = useState(false);
   const [note, setNote] = useState("");
+  const [onlyPairings, setOnly] = useState(false);
+  useEffect(() => setOnly(safeStorage.get(PUSH_KINDS_KEY) === "pairings"), []);
+  function setOnlyPairings(value: boolean) {
+    if (value) safeStorage.set(PUSH_KINDS_KEY, "pairings");
+    else safeStorage.remove(PUSH_KINDS_KEY);
+    setOnly(value);
+    // The server keeps the choice with the subscription: tell it now.
+    if (enabled) void enablePush();
+  }
   const signature = dossier ? pairingKeys(dossier).join("\n") : "";
   const watching = dossier ? shouldWatch(dossier) : false;
 
@@ -212,7 +226,11 @@ function usePairingAlerts(dossier: Dossier | null, refreshQuiet: () => Promise<v
       return;
     }
     rememberPairings(current);
-    for (const key of fresh) void showPairingNotification(pairingTitle(key), pairingBody(key));
+    const messages = pairingMessages(dossier);
+    for (const key of fresh) {
+      const message = messages.find((item) => item.key === key);
+      if (message) void showPairingNotification(message.title, message.body);
+    }
   }, [enabled, signature, dossier]);
 
   async function toggle() {
@@ -243,12 +261,12 @@ function usePairingAlerts(dossier: Dossier | null, refreshQuiet: () => Promise<v
     unlockSound();
     if (dossier) rememberPairings(pairingKeys(dossier));
     setEnabled(true);
-    setNote("Ieslēgts. Kamēr lapa ir atvērta, telefons paziņos par jaunu pretinieku.");
+    setNote("Ieslēgts. Kamēr lapa ir atvērta, telefons paziņos par jaunu pretinieku. Lai paziņojumi nāk arī ar aizvērtu lapu (un ar katras kārtas rezultātu), vajag Chrome vai iPhone sākuma ekrāna lietotni.");
     // Without Web Push (or if the server is unreachable) the open-page notification above still works.
-    if (await enablePush()) setNote("Ieslēgts. Telefons paziņos par jaunu pretinieku arī tad, ja lapa ir aizvērta.");
+    if (await enablePush()) setNote("Ieslēgts. Telefons paziņos par nākamo pretinieku, katras kārtas rezultātu un dienas kopsavilkumu arī tad, ja lapa ir aizvērta. Ko paziņot, var mainīt sadaļā “Kā darbojas paziņojumi”.");
   }
 
-  return { enabled, note, toggle };
+  return { enabled, note, toggle, onlyPairings, setOnlyPairings };
 }
 
 export function ValtersPending() {
@@ -743,16 +761,30 @@ function AlertButton({ alerts, onPine = false }: { alerts: AlertState; onPine?: 
   );
 }
 
-function Overview({ dossier }: { dossier: Dossier }) {
+function Overview({ dossier, alerts }: { dossier: Dossier; alerts: AlertState }) {
+  // Two copies are on the page (phone and wide layout): each needs its own radio group.
+  const group = useId();
   return (
     <section className="flex flex-wrap items-start gap-x-3 gap-y-2">
       <CopySummary dossier={dossier} />
       <details className="w-full">
         <summary className="cursor-pointer py-3 text-sm text-muted">Kā darbojas paziņojumi</summary>
         <p className="mt-1 max-w-xl text-sm text-muted">
-          Zvaniņš galvenē ieslēdz paziņojumus. Telefons paziņos, tiklīdz chess-results publicēs nākamo pretinieku, arī ja lapa ir aizvērta. iPhone vispirms
-          pievieno lapu sākuma ekrānam (Kopīgot → Pievienot sākuma ekrānam) un ieslēdz paziņojumus no turienes.
+          Zvaniņš galvenē ieslēdz paziņojumus. Telefons paziņos, tiklīdz chess-results publicēs nākamo pretinieku, pēc katras kārtas — rezultātu, un
+          dienas beigās — kopsavilkumu, arī ja lapa ir aizvērta. iPhone vispirms pievieno lapu sākuma ekrānam (Kopīgot → Pievienot sākuma ekrānam) un
+          ieslēdz paziņojumus no turienes.
         </p>
+        <fieldset className="mt-2 grid max-w-xl gap-1 text-sm">
+          <legend className="text-muted">Ko paziņot šajā telefonā</legend>
+          <label className="flex min-h-11 items-center gap-3">
+            <input type="radio" name={group} className="size-5 accent-pine" checked={!alerts.onlyPairings} onChange={() => alerts.setOnlyPairings(false)} />
+            Pretinieku, rezultātus un dienas kopsavilkumu
+          </label>
+          <label className="flex min-h-11 items-center gap-3">
+            <input type="radio" name={group} className="size-5 accent-pine" checked={alerts.onlyPairings} onChange={() => alerts.setOnlyPairings(true)} />
+            Tikai nākamo pretinieku
+          </label>
+        </fieldset>
       </details>
     </section>
   );
@@ -838,7 +870,7 @@ function CurrentView({
         {live.length === 0 ? <ProgressLines dossier={dossier} onOpen={onOpenStats} /> : null}
         {/* From xl the main column is the shortest: copy and the notification note close it. */}
         <div className="hidden xl:block">
-          <Overview dossier={dossier} />
+          <Overview dossier={dossier} alerts={alerts} />
         </div>
       </section>
       <section aria-labelledby="panel-season" className="panel order-3 grid min-w-0 content-start gap-4 lg:col-start-1 lg:row-start-2 xl:col-start-3 xl:row-start-1">
@@ -856,7 +888,7 @@ function CurrentView({
     </div>
     {/* Copy and the notification note belong to the whole page, not to the season: under the panels. */}
     <div className="mt-4 px-1 xl:hidden">
-      <Overview dossier={dossier} />
+      <Overview dossier={dossier} alerts={alerts} />
     </div>
     </>
   );
@@ -1008,7 +1040,7 @@ function NextGameBanner({
   const next = tournament.nextGame;
   if (!next) return null;
   const bye = isBye(next.opponent);
-  const played = priorGames(dossier, next.opponent);
+  const played = meetings(dossier.tournaments, next.opponent);
   const last = latestMeeting(played);
   const otherDay = next.startsOn && next.startsOn !== dossier.today ? formatDate(next.startsOn).slice(0, 6) : "";
   return (
@@ -1145,7 +1177,7 @@ function RoundNote({ dossier, tournament, featured }: { dossier: Dossier; tourna
   // On Aktuālais the next-game card already says all of this.
   if (next && featured) return null;
   if (next) {
-    const played = priorGames(dossier, next.opponent);
+    const played = meetings(dossier.tournaments, next.opponent);
     const bye = isBye(next.opponent);
     if (bye) return <p className="mb-3 text-sm">{next.round}. kārta: {byeLine(next.byePoints)}</p>;
     return (
@@ -1193,6 +1225,7 @@ function StatsView({ dossier }: { dossier: Dossier }) {
     // minmax(0, 1fr): long nowrap names inside must truncate instead of widening the page.
     <div className="grid grid-cols-1 gap-4">
       <h2 className="sr-only">Statistika</h2>
+      <YearCard name={DISPLAY_NAME} dossier={dossier} />
       <ScopeFilters years={years} year={year} pace={pace} onYear={setYear} onPace={setPace} />
 
       {ordered.length === 0 ? (
@@ -2022,24 +2055,8 @@ function liveTournaments(dossier: Dossier): Tournament[] {
 }
 
 function colorName(color: PieceColor): string {
-  if (color === "white") return "Baltie";
-  if (color === "black") return "Melnie";
-  return "Krāsa vēl nav zināma";
-}
-
-function priorGames(dossier: Dossier, name: string): Game[] {
-  const key = foldName(name);
-  if (!key || isBye(name)) return [];
-  return dossier.tournaments
-    .flatMap((tournament) => tournament.games)
-    .filter((game) => foldName(game.opponent) === key && isPlayed(game));
-}
-
-function resultWord(result: GameResult): string {
-  if (result === "win") return "uzvara";
-  if (result === "draw") return "neizšķirts";
-  if (result === "loss") return "zaudējums";
-  return "bez rezultāta";
+  const word = colorWord(color);
+  return word.charAt(0).toLocaleUpperCase("lv") + word.slice(1);
 }
 
 function shortTime(value: string): string {
@@ -2243,7 +2260,7 @@ function summaryText(dossier: Dossier): string {
   if (tournament.rank) lines.push(`${tournament.rank}. vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}.`);
   const next = tournament.nextGame;
   if (next) {
-    const played = priorGames(dossier, next.opponent);
+    const played = meetings(dossier.tournaments, next.opponent);
     if (isBye(next.opponent)) {
       const note = byeNote(next.byePoints);
       lines.push(`${next.round}. kārta: ${byeName(next.byePoints).toLocaleLowerCase("lv")}${note ? `, ${note}` : ""}.`);
@@ -2303,7 +2320,7 @@ function LiveDock({ dossier, tournament }: { dossier: Dossier; tournament: Tourn
             {bye ? [byeName(next.byePoints), byeNote(next.byePoints)].filter(Boolean).join(" · ") : `pret ${personName(next.opponent)}`}
           </p>
           <p className="truncate text-sm text-on-pine">
-            {bye ? placeLine(tournament) : `${historyLine(priorGames(dossier, next.opponent))} · ${placeLine(tournament)}`}
+            {bye ? placeLine(tournament) : `${historyLine(meetings(dossier.tournaments, next.opponent))} · ${placeLine(tournament)}`}
           </p>
         </div>
         <CopySummary dossier={dossier} compact />

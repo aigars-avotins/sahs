@@ -742,6 +742,23 @@ export function personName(name: string): string {
   return first ? `${first} ${surname.trim()}` : name.trim();
 }
 
+/** "uzvara", "neizšķirts", "zaudējums"; an unknown result is read from the score when there is one. */
+export function resultWord(result: GameResult, score?: number | null): string {
+  const outcome = result === "unknown" && score != null ? (score >= 1 ? "win" : score > 0 ? "draw" : "loss") : result;
+  return outcome === "win" ? "uzvara" : outcome === "draw" ? "neizšķirts" : outcome === "loss" ? "zaudējums" : "bez rezultāta";
+}
+
+export function colorWord(color: PieceColor | string): string {
+  return color === "white" ? "baltie" : color === "black" ? "melnie" : "krāsa nav zināma";
+}
+
+/** Valters's played games against this name in every tournament (names are the only identity there is). */
+export function meetings(tournaments: Tournament[], name: string): Game[] {
+  const key = foldName(name);
+  if (!key || isBye(name)) return [];
+  return tournaments.flatMap((tournament) => tournament.games).filter((game) => foldName(game.opponent) === key && isPlayed(game));
+}
+
 /** Lowercases and strips Latvian diacritics; opponent name matching depends on exactly this. */
 export function foldName(value: string): string {
   const map: Record<string, string> = {

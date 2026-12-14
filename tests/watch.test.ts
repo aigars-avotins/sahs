@@ -93,3 +93,52 @@ test("each of today's round results is announced once, with the running score", 
   d.today = "2026-10-26";
   assert.equal(roundResults(d).length, 0, "nothing after the tournament");
 });
+
+test("phone order and wording: result first, bye left out, the last result folded into the day summary", async () => {
+  const { announcements, toSend, pairingMessages } = await import("../src/lib/chess/alerts");
+  const d = withRounds(7, 7);
+  const t = d.tournaments[0];
+  t.games[6] = { ...t.games[6], opponent: "Ozols, Pēteris", color: "black" };
+  t.games[2] = { ...t.games[2], opponent: "bye", unplayed: "bye" };
+  const all = announcements(d);
+  assert.ok(!all.some((m) => m.key.startsWith("res|") && m.round === 3), "a bye is not a result push");
+  const sent = toSend(all);
+  assert.equal(sent.filter((m) => m.kind === "result" && m.round === 7).length, 0, "no separate last result");
+  const day = sent.find((m) => m.kind === "day")!;
+  assert.equal(day.title, "Turnīrs beidzies");
+  assert.match(day.body, /^7\. kārta: Uzvara pret Pēteris Ozols \(melnie\)\. 7 no 7/);
+  assert.equal(sent.findIndex((m) => m.kind === "day"), sent.length - 1);
+  // A result already sent earlier stays sent: the summary alone has no result line.
+  assert.doesNotMatch(toSend(all.filter((m) => m.kind === "day"))[0].body, /kārta:/);
+
+  const live = withRounds(2, 7);
+  const lt = live.tournaments[0];
+  lt.schedule = [{ round: 3, date: live.today, time: "14:30" }];
+  lt.games[0] = { ...lt.games[0], opponent: "Kalniņa, Anna" };
+  lt.nextGame = { round: 3, board: 4, color: "white", opponent: "Kalniņa, Anna", opponentTitle: "", opponentRating: null, opponentFed: "", opponentPoints: 1.5, url: "", startsAt: "14:30", startsOn: live.today };
+  const order = announcements(live).map((m) => m.kind);
+  assert.deepEqual(order.slice(-2), ["result", "pairing"], "the result comes before the next pairing");
+  assert.match(announcements(live).find((m) => m.kind === "result" && m.round === 2)!.body, /Nākamā kārta ap 14:30\.$/);
+  assert.equal(pairingMessages(live)[0].body, "4. galds, baltie, sākums 14:30. Pret Anna Kalniņa (iepriekš 1 no 1, 1½ p.).");
+});
+
+test("FIDE: only rapid counts for the first rapid rating; year in numbers counts played games", async () => {
+  const { fideRapid, fideSteps, yearInNumbers } = await import("../src/lib/chess/progress");
+  assert.equal(fideRapid({ fideRated: true, timeControl: "Rapid · 10 min + 5 s", name: "" }), true);
+  assert.equal(fideRapid({ fideRated: true, timeControl: "Blitz · 3 min + 2 s", name: "" }), false);
+  assert.equal(fideRapid({ fideRated: true, timeControl: "", name: "Christmas Blitz 2026" }), false);
+  assert.equal(fideRapid({ fideRated: true, timeControl: "", name: "Build Your Dreams" }), true);
+  assert.equal(fideRapid({ fideRated: false, timeControl: "Rapid", name: "" }), false);
+  const d = withRounds(4, 7);
+  const t = d.tournaments[0];
+  Object.assign(t, { fideRated: true, timeControl: "Rapid · 10 min + 5 s" });
+  t.games = t.games.map((game, index) => ({ ...game, opponentRating: index < 3 ? 1500 : null, score: index === 0 ? 0 : 1, result: index === 0 ? "loss" : "win" }));
+  const blitz = structuredClone(t);
+  Object.assign(blitz, { id: "b", timeControl: "Blitz · 3 min + 2 s" });
+  const steps = fideSteps([t, blitz], d.today);
+  assert.equal(steps.length, 1, "the blitz event is not on the rapid path");
+  assert.deepEqual([steps[0].games, steps[0].points, steps[0].total], [3, 2, 3]);
+  const year = yearInNumbers(d.tournaments, d.today.slice(0, 4), d.today)!;
+  assert.deepEqual([year.played, year.wins, year.losses, year.percent, year.bestPlace], [4, 3, 1, 75, null], "a running tournament has no best place yet");
+  assert.equal(yearInNumbers(d.tournaments, "1999", d.today), null);
+});

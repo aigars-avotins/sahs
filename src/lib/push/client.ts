@@ -1,4 +1,8 @@
+import { safeStorage } from "../storage";
 import { fromBase64Url } from "./webpush";
+
+/** "pairings": this phone wants only the next opponent; otherwise also results and day summaries. */
+export const PUSH_KINDS_KEY = "valters-alert-kinds";
 
 /**
  * The browser side of pairing notifications for a closed page (Web Push). On iPhone this exists
@@ -36,7 +40,8 @@ export async function enablePush(): Promise<boolean> {
       subscription = null;
     }
     subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    return (await post("/push/subscribe", subscription.toJSON())).ok;
+    const only = safeStorage.get(PUSH_KINDS_KEY) === "pairings" ? "pairings" : "all";
+    return (await post("/push/subscribe", { ...subscription.toJSON(), only })).ok;
   } catch {
     return false;
   }

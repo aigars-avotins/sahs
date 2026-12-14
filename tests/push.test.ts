@@ -5,6 +5,7 @@ import type { SqlLike } from "../src/lib/chess/sql-store";
 import type { Dossier } from "../src/lib/chess/types";
 import { MAX_SUBSCRIPTIONS, PushCenter, SUBSCRIBE_RATE, parseSubscription } from "../src/lib/push/center";
 import { pushRoute, type PushStub } from "../src/lib/push/routes";
+import { dossier } from "./helpers";
 import { createVapidKeys, encryptPayload, fromBase64Url, sendPush, toBase64Url, vapidHeader } from "../src/lib/push/webpush";
 
 const b64 = fromBase64Url;
@@ -15,7 +16,7 @@ function sqlite(): SqlLike {
   return {
     exec(query, ...bindings) {
       const statement = db.prepare(query);
-      if (/^\s*SELECT/i.test(query)) return { toArray: () => statement.all(...bindings) as Record<string, unknown>[] };
+      if (/^\s*(SELECT|PRAGMA)/i.test(query)) return { toArray: () => statement.all(...bindings) as Record<string, unknown>[] };
       statement.run(...bindings);
       return { toArray: () => [] };
     },
@@ -153,7 +154,7 @@ test("subscriptions: one key pair kept, a rate limit for new ones and a ceiling 
 });
 
 const withPairing = (opponent: string | null) =>
-  ({ tournaments: [{ id: "1466293", nextGame: opponent ? { round: 5, board: 7, color: "white", opponent } : null }] }) as unknown as Dossier;
+  ({ today: "2026-10-24", tournaments: [{ id: "1466293", games: [], schedule: [], nextGame: opponent ? { round: 5, board: 7, color: "white", opponent } : null }] }) as unknown as Dossier;
 
 test("each new pairing goes to every phone once; gone phones are removed", async () => {
   const sql = sqlite();
@@ -207,4 +208,32 @@ test("push routes: own page only, small bodies, clear answers", async () => {
   assert.equal((await post("/push/unsubscribe", '{"endpoint":"https://fcm.googleapis.com/x"}'))!.status, 204);
   assert.deepEqual(calls, ["https://fcm.googleapis.com/x"]);
   assert.equal((await call("/push/other"))!.status, 404);
+});
+
+test("a phone that wants only pairings gets no results; a subscription made before the choice existed gets all", async () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE push_subscription (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created INTEGER NOT NULL)");
+  const sql: SqlLike = {
+    exec(query, ...bindings) {
+      const statement = db.prepare(query);
+      if (/^\s*(SELECT|PRAGMA)/i.test(query)) return { toArray: () => statement.all(...bindings) as Record<string, unknown>[] };
+      statement.run(...bindings);
+      return { toArray: () => [] };
+    },
+  };
+  const phone = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
+  const keys = { p256dh: toBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", phone.publicKey))), auth: AUTH };
+  db.prepare("INSERT INTO push_subscription VALUES (?, ?, ?, ?)").run("https://fcm.googleapis.com/fcm/send/old", keys.p256dh, keys.auth, 1);
+  const sent: string[] = [];
+  const center = new PushCenter(sql, (async (url: string) => (sent.push(url), new Response(null, { status: 201 }))) as unknown as typeof fetch);
+  assert.equal(center.subscribe({ ...sub("https://fcm.googleapis.com/fcm/send/quiet", keys), only: "pairings" }), "ok");
+  const day = dossier();
+  const t = day.tournaments[0];
+  Object.assign(t, { startDate: day.today, endDate: day.today, schedule: [], nextGame: null, awaitingPairing: true, roundsScheduled: 7 });
+  t.games = [{ ...t.games[0], round: 1, score: null, result: "unknown", unplayed: undefined }];
+  await center.announce(day);
+  t.games = [{ ...t.games[0], score: 1, result: "win" }];
+  t.nextGame = { round: 2, board: 3, color: "black", opponent: "Ozols, Pēteris", opponentTitle: "", opponentRating: null, opponentFed: "", opponentPoints: 1, url: "", startsAt: "" };
+  assert.deepEqual(await center.announce(day), { fresh: 2, sent: 3 }, "result and pairing to the old phone, only the pairing to the quiet one");
+  assert.deepEqual(sent.filter((url) => url.endsWith("/quiet")).length, 1);
 });

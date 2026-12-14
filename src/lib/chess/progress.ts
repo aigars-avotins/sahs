@@ -1,5 +1,6 @@
-import { isPlayed } from "./parse";
+import { foldName, isPlayed } from "./parse";
 import { sportClass } from "./insights";
+import { paceOf } from "./stats";
 import type { Game, Tournament } from "./types";
 
 /*
@@ -197,9 +198,19 @@ function monthsBefore(day: string, months: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/**
+ * FIDE keeps rapid, blitz and standard ratings apart; the path is for the rapid one. A time control
+ * that cannot be read counts as rapid: that is what these junior events are.
+ */
+export function fideRapid(tournament: { fideRated: boolean; timeControl: string; name: string }): boolean {
+  if (!tournament.fideRated) return false;
+  const pace = paceOf(tournament.timeControl);
+  return pace === "rapid" || (pace === "unknown" && paceOf(tournament.name) !== "blitz");
+}
+
 export function fidePath(tournaments: Tournament[], today: string): FidePath {
   const all: FideGame[] = tournaments
-    .filter((tournament) => tournament.fideRated)
+    .filter(fideRapid)
     .flatMap((tournament) =>
       tournament.games
         .filter((game) => isPlayed(game) && (game.opponentRating ?? 0) > 0)
@@ -289,7 +300,7 @@ export type FideStep = { tournament: Tournament; games: number; points: number; 
 /** The road so far, one rated tournament at a time: its rated games, the running total and the estimate after it. */
 export function fideSteps(tournaments: Tournament[], today: string): FideStep[] {
   const rated = tournaments
-    .filter((t) => t.fideRated && t.games.some((game) => isPlayed(game) && (game.opponentRating ?? 0) > 0))
+    .filter((t) => fideRapid(t) && t.games.some((game) => isPlayed(game) && (game.opponentRating ?? 0) > 0))
     .sort((a, b) => ((a.endDate || a.startDate) < (b.endDate || b.startDate) ? -1 : 1));
   return rated.map((tournament, index) => {
     const own = tournament.games.filter((game) => isPlayed(game) && (game.opponentRating ?? 0) > 0);
@@ -312,11 +323,56 @@ export type ColourOutlook = { white: number; black: number; likely: "white" | "b
  * round; with equal counts the colour usually alternates. A guess, said as one.
  */
 export function colourOutlook(tournament: Tournament): ColourOutlook | null {
-  const games = [...tournament.games].filter((game) => game.color !== "unknown" && game.unplayed !== "bye").sort((a, b) => a.round - b.round);
+  // Pairing rules count only games actually played: byes and forfeits leave the colour history alone.
+  const games = [...tournament.games].filter((game) => game.color !== "unknown" && !game.unplayed).sort((a, b) => a.round - b.round);
   if (!games.length) return null;
   const white = games.filter((game) => game.color === "white").length;
   const black = games.length - white;
   const last = games.at(-1)!.color;
   const likely = white > black ? "black" : black > white ? "white" : last === "white" ? "black" : "white";
   return { white, black, likely };
+}
+
+export type YearInNumbers = {
+  year: string;
+  tournaments: number;
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  points: number;
+  percent: number;
+  bestPlace: number | null;
+  /** The opponent met most often this year (at least twice), with Valters's points against them. */
+  rival: { name: string; games: number; points: number } | null;
+  /** Rapid games against FIDE-rated opponents (the first-rating path). */
+  ratedGames: number;
+};
+
+/** The year in numbers: tournaments that ended that year, games actually played, finished places only. */
+export function yearInNumbers(tournaments: Tournament[], year: string, today: string): YearInNumbers | null {
+  const inYear = tournaments.filter((t) => (t.endDate || t.startDate).startsWith(year));
+  const games = inYear.flatMap((t) => t.games.filter(isPlayed));
+  if (!games.length) return null;
+  const count = (result: Game["result"]) => games.filter((game) => game.result === result).length;
+  const points = games.reduce((sum, game) => sum + (game.score ?? 0), 0);
+  const byName = new Map<string, Game[]>();
+  for (const game of games) {
+    const key = foldName(game.opponent);
+    byName.set(key, [...(byName.get(key) ?? []), game]);
+  }
+  const top = [...byName.values()].filter((rows) => rows.length >= 2).sort((a, b) => b.length - a.length)[0];
+  return {
+    year,
+    tournaments: inYear.filter((t) => t.games.some(isPlayed)).length,
+    played: games.length,
+    wins: count("win"),
+    draws: count("draw"),
+    losses: count("loss"),
+    points,
+    percent: Math.round((points / games.length) * 100),
+    bestPlace: bestPlace(inYear, today),
+    rival: top ? { name: top[0].opponent, games: top.length, points: top.reduce((sum, game) => sum + (game.score ?? 0), 0) } : null,
+    ratedGames: inYear.filter(fideRapid).flatMap((t) => t.games.filter((game) => isPlayed(game) && (game.opponentRating ?? 0) > 0)).length,
+  };
 }

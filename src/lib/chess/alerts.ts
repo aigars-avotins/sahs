@@ -1,9 +1,9 @@
 import { safeStorage } from "../storage";
-import { formatPoints, isBye, personName } from "./parse";
+import { colorWord, formatDate, formatPoints, isBye, meetings, personName, resultWord } from "./parse";
 import { allRoundsDone, normFor } from "./progress";
 
 export { allRoundsDone };
-import type { Dossier, NextGame } from "./types";
+import type { Dossier, Game, NextGame, Tournament } from "./types";
 
 export const ALERT_KEY = "valters-alerts";
 const SEEN_KEY = "valters-next-seen";
@@ -29,43 +29,95 @@ export function shouldWatch(dossier: Dossier): boolean {
   );
 }
 
-export type Announcement = { key: string; title: string; body: string; tag?: string };
+/** pairing: next opponent; result: one round's result; day: end of the day or of the tournament. */
+export type AnnouncementKind = "pairing" | "result" | "day";
+export type Announcement = { key: string; kind: AnnouncementKind; title: string; body: string; tag: string; tournamentId: string; round?: number; line?: string };
+
+/** The tags the phone groups by: a result never replaces the pairing still on screen. */
+export const TAGS: Record<AnnouncementKind, string> = { pairing: "valters-next", result: "valters-result", day: "valters-day" };
 
 /**
- * Each round's result as soon as it is in, for those not watching the page: the result, the opponent
- * and the running score. Only tournaments on today and only today's rounds (by the timetable; without
- * one, every round of a tournament on today), so a deploy never re-sends old rounds as news.
+ * The pairing as a phone says it: board, colour, start time, the opponent with their points so far
+ * and Valters's earlier games against them. The page's own notification uses the same text, so the
+ * push for the same pairing replaces it quietly.
+ */
+export function pairingMessages(dossier: Dossier): Announcement[] {
+  return dossier.tournaments.flatMap((tournament) => {
+    const next = tournament.nextGame;
+    if (!next) return [];
+    const key = pairingKey(tournament.id, next);
+    if (isBye(next.opponent)) {
+      return [{ key, kind: "pairing", title: "Brīva kārta", body: `${next.round}. kārtā brīva kārta: pretinieka nav, partija nav jāspēlē.`, tag: TAGS.pairing, tournamentId: tournament.id }];
+    }
+    const table = next.board > 0 ? `${next.board}. galds` : `${next.round}. kārta`;
+    const when = next.startsAt ? `, sākums ${next.startsOn && next.startsOn !== dossier.today ? `${formatDate(next.startsOn).slice(0, 6)} ` : ""}${next.startsAt}` : "";
+    const points = next.opponentPoints != null && next.round > 1 ? `, ${formatPoints(next.opponentPoints)} p.` : "";
+    const played = meetings(dossier.tournaments, next.opponent);
+    const history = played.length ? `iepriekš ${formatPoints(played.reduce((sum, game) => sum + (game.score ?? 0), 0))} no ${played.length}` : "pirmo reizi";
+    return [{
+      key,
+      kind: "pairing",
+      title: "Nākamā partija",
+      body: `${table}, ${colorWord(next.color)}${when}. Pret ${personName(next.opponent)} (${history}${points}).`,
+      tag: TAGS.pairing,
+      tournamentId: tournament.id,
+    }];
+  });
+}
+
+/** Today's tournaments only: a deploy or a two-day event never re-sends an old round as news. */
+function onToday(tournament: Tournament, today: string): boolean {
+  return Boolean(tournament.endDate) && (tournament.startDate || tournament.endDate) <= today && tournament.endDate >= today;
+}
+
+/** "Nākamā kārta ap 14:30." from the timetable, when the next round is listed there. */
+function nextRoundLine(tournament: Tournament, round: number, today: string): string {
+  const row = tournament.schedule.find((item) => item.round === round + 1);
+  if (!row?.time) return "";
+  return ` Nākamā kārta ${row.date && row.date !== today ? `${formatDate(row.date).slice(0, 6)} ` : "ap "}${row.time}.`;
+}
+
+/**
+ * Each round's result as soon as it is in, for those not watching the page: the result, the opponent,
+ * the running score and when the next round starts. Only today's rounds (by the timetable; without one,
+ * every round of a tournament on today). A bye is left out: its pairing notification already said it.
  * The score is part of the key: a corrected result is sent again.
  */
 export function roundResults(dossier: Dossier): Announcement[] {
   const today = dossier.today;
   return dossier.tournaments.flatMap((tournament) => {
-    if (!tournament.endDate || (tournament.startDate || tournament.endDate) > today || tournament.endDate < today) return [];
+    if (!onToday(tournament, today)) return [];
     const dated = new Map(tournament.schedule.map((row) => [row.round, row.date]));
     const scored = [...tournament.games].filter((game) => game.score != null).sort((a, b) => a.round - b.round);
     const latest = scored.at(-1)?.round;
     let running = 0;
-    return scored.flatMap((game) => {
+    return scored.flatMap((game): Announcement[] => {
       running += game.score ?? 0;
       const day = dated.get(game.round);
-      if (day && day !== today) return [];
-      const outcome = game.result === "win" ? "Uzvara" : game.result === "draw" ? "Neizšķirts" : game.result === "loss" ? "Zaudējums" : `${formatPoints(game.score)} p.`;
-      const colour = game.color === "white" ? "baltie" : game.color === "black" ? "melnie" : "";
-      const what = isBye(game.opponent)
-        ? `Brīvā kārta: ${formatPoints(game.score)} p.`
-        : game.unplayed === "forfeit"
-          ? `${outcome} bez spēles pret ${personName(game.opponent)}.`
-          : `${outcome} pret ${personName(game.opponent)}${colour ? ` (${colour})` : ""}.`;
+      if ((day && day !== today) || isBye(game.opponent) || game.unplayed === "bye") return [];
+      const line = resultLine(game);
       const place = game.round === latest ? tournament.rank ?? tournament.placing?.rank ?? null : null;
       const total = `Tagad ${formatPoints(running)} no ${game.round}${place ? ` · pašlaik ${place}. vieta` : ""}.`;
       return [{
         key: `res|${tournament.id}|${game.round}|${game.score}`,
+        kind: "result",
         title: `${game.round}. kārtas rezultāts`,
-        body: `${what} ${total}`,
-        tag: "valters-result",
+        body: `${line} ${total}${game.round === latest ? nextRoundLine(tournament, game.round, today) : ""}`,
+        tag: TAGS.result,
+        tournamentId: tournament.id,
+        round: game.round,
+        line,
       }];
     });
   });
+}
+
+function resultLine(game: Game): string {
+  const word = resultWord(game.result, game.score);
+  const outcome = word.charAt(0).toLocaleUpperCase("lv") + word.slice(1);
+  if (game.unplayed === "forfeit") return `${outcome} bez spēles pret ${personName(game.opponent)}.`;
+  const colour = game.color === "white" || game.color === "black" ? ` (${colorWord(game.color)})` : "";
+  return `${outcome} pret ${personName(game.opponent)}${colour}.`;
 }
 
 /**
@@ -74,8 +126,8 @@ export function roundResults(dossier: Dossier): Announcement[] {
  */
 export function daySummaries(dossier: Dossier): Announcement[] {
   const today = dossier.today;
-  return dossier.tournaments.flatMap((tournament) => {
-    if (!tournament.endDate || (tournament.startDate || tournament.endDate) > today || tournament.endDate < today) return [];
+  return dossier.tournaments.flatMap((tournament): Announcement[] => {
+    if (!onToday(tournament, today)) return [];
     const scored = new Set(tournament.games.filter((game) => game.score != null).map((game) => game.round));
     const todays = tournament.schedule.filter((row) => row.date === today).map((row) => row.round);
     const finished = allRoundsDone(tournament);
@@ -89,10 +141,35 @@ export function daySummaries(dossier: Dossier): Announcement[] {
     if (norm?.possible || norm?.met) parts.push(norm.met ? `${norm.target} klases norma izpildīta!` : `${norm.target} klases normai pietrūka ${formatPoints(norm.shortBy ?? 0)}`);
     return [{
       key: `day|${tournament.id}|${today}`,
+      kind: "day",
       title: finished ? "Turnīrs beidzies" : "Dienas kopsavilkums",
       body: parts.join(" · ") + ".",
-      tag: "valters-day",
+      tag: TAGS.day,
+      tournamentId: tournament.id,
     }];
+  });
+}
+
+/**
+ * Everything a refresh may announce, in the order a phone should show it: results, then the next
+ * pairing, then the day's summary.
+ */
+export function announcements(dossier: Dossier): Announcement[] {
+  return [...roundResults(dossier), ...pairingMessages(dossier), ...daySummaries(dossier)];
+}
+
+/**
+ * What to send of the new ones. When the day's summary goes out together with the day's last result,
+ * the result becomes the summary's first line instead of a second notification with the same numbers.
+ */
+export function toSend(fresh: Announcement[]): Announcement[] {
+  const summaries = new Set(fresh.filter((item) => item.kind === "day").map((item) => item.tournamentId));
+  const last = new Map<string, Announcement>();
+  for (const item of fresh) if (item.kind === "result" && summaries.has(item.tournamentId)) last.set(item.tournamentId, item);
+  return fresh.flatMap((item) => {
+    if (item.kind === "result" && last.get(item.tournamentId) === item) return [];
+    const folded = item.kind === "day" ? last.get(item.tournamentId) : undefined;
+    return [folded ? { ...item, body: `${folded.round}. kārta: ${folded.line} ${item.body}` } : item];
   });
 }
 
@@ -109,19 +186,6 @@ export function rememberPairings(keys: string[]) {
 
 export function storedPairings(): string | null {
   return safeStorage.get(SEEN_KEY);
-}
-
-export function pairingTitle(key: string): string {
-  return isBye(key.split("|").slice(4).join("|")) ? "Brīva kārta" : "Nākamā partija";
-}
-
-export function pairingBody(key: string): string {
-  const [, round, board, color, ...name] = key.split("|");
-  const piece = color === "white" ? "baltie" : color === "black" ? "melnie" : "krāsa nav zināma";
-  const opponent = name.join("|");
-  if (isBye(opponent)) return `${round}. kārtā brīva kārta: pretinieka nav, partija nav jāspēlē.`;
-  const table = board && board !== "0" ? `${board}. galds` : `${round}. kārta`;
-  return `${table}, ${piece}. pret ${personName(opponent)}`;
 }
 
 export async function showPairingNotification(title: string, body: string) {
