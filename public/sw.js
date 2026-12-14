@@ -8,7 +8,7 @@
  * - Build files (/assets/, names change with every build) come from the cache first; the few fixed
  *   files are shown from the cache and refreshed in the background. At most MAX_FILES are kept.
  * - Server functions and /push/ are never touched.
- * - A push message is one pairing, shown with the same tag as the page's own notification.
+ * - A push message is a pairing (same tag as the page's own notification), a round result or a day summary (own tags).
  */
 const PAGES = "valters-pages-v1";
 const FILES = "valters-files-v1";
@@ -163,9 +163,11 @@ async function showPairing(data) {
   const body = typeof message.body === "string" ? message.body : "chess-results publicēja nākamās kārtas pārus.";
   // The page may already show this very pairing: replace it quietly. A new pairing rings even if
   // the previous one is still on screen.
-  const shown = await self.registration.getNotifications({ tag: TAG }).catch(() => []);
+  // Results and day summaries come with their own tag, so they do not replace the pairing.
+  const tag = typeof message.tag === "string" && /^valters-[a-z]+$/.test(message.tag) ? message.tag : TAG;
+  const shown = await self.registration.getNotifications({ tag }).catch(() => []);
   const same = shown.some((notification) => notification.body === body);
-  await self.registration.showNotification(title, { body, tag: TAG, renotify: !same, lang: "lv", icon: "/icon-192.png", data: { url: "/" } });
+  await self.registration.showNotification(title, { body, tag, renotify: !same, lang: "lv", icon: "/icon-192.png", data: { url: "/" } });
 }
 
 self.addEventListener("push", (event) => {

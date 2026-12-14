@@ -1,4 +1,4 @@
-import { daySummaries, pairingBody, pairingKeys, pairingTitle, type Announcement } from "../chess/alerts";
+import { daySummaries, pairingBody, roundResults, pairingKeys, pairingTitle, type Announcement } from "../chess/alerts";
 import type { SqlLike } from "../chess/sql-store";
 import type { Dossier } from "../chess/types";
 import { createVapidKeys, fromBase64Url, sendPush, type PushTarget, type VapidKeys } from "./webpush";
@@ -110,6 +110,7 @@ export class PushCenter {
   async announce(dossier: Dossier): Promise<{ fresh: number; sent: number }> {
     const messages: Announcement[] = [
       ...pairingKeys(dossier).map((key) => ({ key, title: pairingTitle(key), body: pairingBody(key) })),
+      ...roundResults(dossier),
       ...daySummaries(dossier),
     ];
     const current = messages.map((message) => message.key);
@@ -130,8 +131,8 @@ export class PushCenter {
     const keys = await this.keys();
     let sent = 0;
     for (const message of messages.filter((item) => fresh.includes(item.key))) {
-      // A summary keeps its own tag: it must not replace the pairing notification still on screen.
-      const payload = JSON.stringify({ title: message.title, body: message.body, tag: message.key.startsWith("day|") ? "valters-day" : PUSH_TAG });
+      // Results and summaries keep their own tags: they must not replace the pairing still on screen.
+      const payload = JSON.stringify({ title: message.title, body: message.body, tag: message.tag ?? PUSH_TAG });
       for (const target of targets) {
         const status = await sendPush(target, payload, keys, this.fetcher, this.now()).catch(() => 0);
         if (GONE.has(status)) this.unsubscribe(target.endpoint);

@@ -76,3 +76,20 @@ test("best place and round totals ignore rounds still to come", async () => {
   assert.equal(bestPlace(done.tournaments, done.today), 4);
   assert.equal(roundsSoFar(done.tournaments[0], done.today), 7);
 });
+
+test("each of today's round results is announced once, with the running score", async () => {
+  const { roundResults } = await import("../src/lib/chess/alerts");
+  const d = withRounds(3, 7);
+  const t = d.tournaments[0];
+  t.games = t.games.map((game, index) => ({ ...game, result: index === 1 ? "draw" : "win", score: index === 1 ? 0.5 : 1, color: index === 2 ? "black" : "white", opponent: `Ozols${index}, Pēteris` }));
+  t.rank = 4;
+  const messages = roundResults(d);
+  assert.deepEqual(messages.map((m) => m.key), [1, 2, 3].map((round) => `res|${t.id}|${round}|${round === 2 ? 0.5 : 1}`));
+  assert.equal(messages[2].title, "3. kārtas rezultāts");
+  assert.equal(messages[2].body, "Uzvara pret Pēteris Ozols2 (melnie). Tagad 2½ no 3 · pašlaik 4. vieta.");
+  assert.equal(messages[1].body, "Neizšķirts pret Pēteris Ozols1 (baltie). Tagad 1½ no 2.");
+  t.schedule = [{ round: 1, date: "2026-10-23", time: "10:00" }, { round: 2, date: "2026-10-24", time: "10:00" }, { round: 3, date: "2026-10-24", time: "12:00" }];
+  assert.deepEqual(roundResults(d).map((m) => m.title), ["2. kārtas rezultāts", "3. kārtas rezultāts"], "yesterday's round is not news");
+  d.today = "2026-10-26";
+  assert.equal(roundResults(d).length, 0, "nothing after the tournament");
+});

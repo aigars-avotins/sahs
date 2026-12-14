@@ -29,7 +29,44 @@ export function shouldWatch(dossier: Dossier): boolean {
   );
 }
 
-export type Announcement = { key: string; title: string; body: string };
+export type Announcement = { key: string; title: string; body: string; tag?: string };
+
+/**
+ * Each round's result as soon as it is in, for those not watching the page: the result, the opponent
+ * and the running score. Only tournaments on today and only today's rounds (by the timetable; without
+ * one, every round of a tournament on today), so a deploy never re-sends old rounds as news.
+ * The score is part of the key: a corrected result is sent again.
+ */
+export function roundResults(dossier: Dossier): Announcement[] {
+  const today = dossier.today;
+  return dossier.tournaments.flatMap((tournament) => {
+    if (!tournament.endDate || (tournament.startDate || tournament.endDate) > today || tournament.endDate < today) return [];
+    const dated = new Map(tournament.schedule.map((row) => [row.round, row.date]));
+    const scored = [...tournament.games].filter((game) => game.score != null).sort((a, b) => a.round - b.round);
+    const latest = scored.at(-1)?.round;
+    let running = 0;
+    return scored.flatMap((game) => {
+      running += game.score ?? 0;
+      const day = dated.get(game.round);
+      if (day && day !== today) return [];
+      const outcome = game.result === "win" ? "Uzvara" : game.result === "draw" ? "Neizšķirts" : game.result === "loss" ? "Zaudējums" : `${formatPoints(game.score)} p.`;
+      const colour = game.color === "white" ? "baltie" : game.color === "black" ? "melnie" : "";
+      const what = isBye(game.opponent)
+        ? `Brīvā kārta: ${formatPoints(game.score)} p.`
+        : game.unplayed === "forfeit"
+          ? `${outcome} bez spēles pret ${personName(game.opponent)}.`
+          : `${outcome} pret ${personName(game.opponent)}${colour ? ` (${colour})` : ""}.`;
+      const place = game.round === latest ? tournament.rank ?? tournament.placing?.rank ?? null : null;
+      const total = `Tagad ${formatPoints(running)} no ${game.round}${place ? ` · pašlaik ${place}. vieta` : ""}.`;
+      return [{
+        key: `res|${tournament.id}|${game.round}|${game.score}`,
+        title: `${game.round}. kārtas rezultāts`,
+        body: `${what} ${total}`,
+        tag: "valters-result",
+      }];
+    });
+  });
+}
 
 /**
  * After the day's last round has a result: one summary (points, place, and on the last day the norm).
@@ -54,6 +91,7 @@ export function daySummaries(dossier: Dossier): Announcement[] {
       key: `day|${tournament.id}|${today}`,
       title: finished ? "Turnīrs beidzies" : "Dienas kopsavilkums",
       body: parts.join(" · ") + ".",
+      tag: "valters-day",
     }];
   });
 }
