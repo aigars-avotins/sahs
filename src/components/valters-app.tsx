@@ -323,7 +323,7 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
             type="button"
             onClick={refresh}
             disabled={loading}
-            className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-pine px-5 font-medium text-white disabled:opacity-60"
+            className="glass-btn-on mt-6 inline-flex h-11 items-center gap-2 rounded-full px-5 font-medium disabled:opacity-60"
           >
             <RefreshCw className={loading ? "size-4 animate-spin motion-reduce:animate-none" : "size-4"} />
             Mēģināt vēlreiz
@@ -511,7 +511,7 @@ function TopBar({
         <div
           className={
             "grid grid-cols-[auto_minmax(0,1fr)_auto] items-stretch gap-x-3 md:grid-cols-[minmax(0,1fr)_auto] " +
-            (compact ? "h-10 grid-rows-1" : "h-11 grid-rows-[minmax(0,1fr)_auto] sm:h-14")
+            (compact ? "h-10 grid-rows-1" : "h-14 grid-rows-[minmax(0,1fr)_auto]")
           }
         >
           <button
@@ -734,11 +734,11 @@ function SideNav({ tab, onTab }: { tab: PageTab; onTab: (tab: PageTab) => void }
 function AlertButton({ alerts, onPine = false }: { alerts: AlertState; onPine?: boolean }) {
   const look = onPine
     ? alerts.enabled
-      ? "border border-white/40 text-white"
-      : "bg-white text-pine"
+      ? "glass-btn-light text-white"
+      : "glass-sheen bg-white text-pine"
     : alerts.enabled
-      ? "border border-pine bg-white text-pine"
-      : "border border-line bg-surface";
+      ? "glass-btn-on"
+      : "glass-btn";
   return (
     <div className="grid justify-items-start gap-1">
       <button
@@ -1363,9 +1363,9 @@ function stripMark(game: Game): { label: string; name: string; cls: string } {
     return game.result === "win"
       ? { label: "+", name: "Uzvara bez spēles", cls: "border border-pine text-pine" }
       : { label: "−", name: "Zaudējums bez spēles", cls: "border border-loss text-loss" };
-  if (game.result === "win") return { label: "1", name: "Uzvara", cls: "bg-pine text-white" };
-  if (game.result === "draw") return { label: "½", name: "Neizšķirts", cls: "bg-bg-deep text-ink" };
-  return { label: "0", name: "Zaudējums", cls: "bg-loss/15 text-loss" };
+  if (game.result === "win") return { label: "1", name: "Uzvara", cls: "glass-sheen bg-pine text-white" };
+  if (game.result === "draw") return { label: "½", name: "Neizšķirts", cls: "glass-sheen bg-bg-deep text-ink" };
+  return { label: "0", name: "Zaudējums", cls: "glass-sheen bg-loss/15 text-loss" };
 }
 
 /** One row per tournament: place among the field as a bar, points out of the maximum. */
@@ -1941,8 +1941,8 @@ function OpponentRow({
       aria-pressed={pressed}
       onClick={onSelect}
       className={
-        "flex min-h-11 w-full items-center gap-3 rounded-[28px] border border-line px-3 py-2 text-left motion-reduce:transition-none " +
-        (pressed ? "bg-pine-soft" : "bg-surface")
+        "card flex min-h-11 w-full items-center gap-3 rounded-[28px]! px-3 py-2 text-left motion-reduce:transition-none " +
+        (pressed ? "bg-pine-soft! ring-2 ring-pine/40" : "")
       }
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-full bg-bg-deep text-sm font-medium">
@@ -2035,9 +2035,9 @@ function ResultMark({
   unplayed?: Game["unplayed"];
 }) {
   const base = {
-    win: { label: "1", name: "Uzvara", cls: "bg-pine text-white" },
-    draw: { label: "½", name: "Neizšķirts", cls: "bg-bg-deep text-ink" },
-    loss: { label: "0", name: "Zaudējums", cls: "bg-loss/15 text-loss" },
+    win: { label: "1", name: "Uzvara", cls: "glass-sheen bg-pine text-white" },
+    draw: { label: "½", name: "Neizšķirts", cls: "glass-sheen bg-bg-deep text-ink" },
+    loss: { label: "0", name: "Zaudējums", cls: "glass-sheen bg-loss/15 text-loss" },
     unknown: { label: "–", name: "Nav rezultāta", cls: "border border-dashed border-line text-muted" },
   }[result];
   // Forfeits and byes keep their points but are drawn outlined: no game was played.
@@ -2175,7 +2175,7 @@ function FilterChip({
       onClick={onClick}
       className={
         "h-12 rounded-full px-4 text-sm font-medium " +
-        (pressed ? "bg-pine text-white" : "border border-line bg-surface")
+        (pressed ? "glass-btn-on" : "glass-btn")
       }
     >
       {children}
@@ -2233,15 +2233,15 @@ function RoundLine({ games, scheduled, nextRound }: { games: Game[]; scheduled: 
             score == null ? "" : game?.unplayed === "forfeit" ? (score >= 1 ? "+" : "−") : score >= 1 ? "1" : score > 0 ? "½" : "0";
           const tone =
             score != null && (game?.unplayed === "bye" || game?.unplayed === "forfeit")
-              ? "border border-line text-ink"
+              ? "glass-btn text-ink"
               : score != null
               ? score >= 1
-                ? "bg-pine text-white"
+                ? "glass-sheen bg-pine text-white"
                 : score > 0
-                  ? "bg-bg-deep text-ink"
-                  : "bg-loss/15 text-loss"
+                  ? "glass-sheen bg-bg-deep text-ink"
+                  : "glass-sheen bg-loss/15 text-loss"
               : round === nextRound
-                ? "border-2 border-pine text-pine"
+                ? "glass-btn border-2 border-pine text-pine"
                 : "border border-dashed border-line text-muted";
           const title = game ? `${round}. kārta: ${game.opponent}` : `${round}. kārta`;
           return (
@@ -2312,8 +2312,8 @@ function CopySummary({ dossier, compact = false }: { dossier: Dossier; compact?:
       onClick={() => void copy()}
       className={
         compact
-          ? "inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-white/15 px-3 text-sm font-medium"
-          : "inline-flex h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium"
+          ? "glass-btn-light inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-3 text-sm font-medium"
+          : "glass-btn inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium"
       }
     >
       <Copy className="size-4" aria-hidden />

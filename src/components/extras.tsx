@@ -409,11 +409,11 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
                 </span>
                 {tournament.roundsScheduled ? ` · ${tournament.roundsScheduled} kārtas` : ""}
               </span>
-              <span className="mt-1 flex flex-wrap gap-x-4">
-                <a className="inline-flex h-9 items-center gap-1 font-medium text-pine" href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
+              <span className="mt-2 flex flex-wrap gap-2">
+                <a className="glass-btn inline-flex h-9 items-center gap-1 rounded-full px-3 font-medium text-pine" href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
                   chess-results <ExternalLink className="size-3.5" aria-hidden />
                 </a>
-                <button type="button" className="inline-flex h-9 items-center gap-1 font-medium text-pine" onClick={() => downloadIcs(enteredAsRow(tournament))}>
+                <button type="button" className="glass-btn inline-flex h-9 items-center gap-1 rounded-full px-3 font-medium text-pine" onClick={() => downloadIcs(enteredAsRow(tournament))}>
                   <CalendarPlus className="size-4" aria-hidden /> Kalendārā
                 </button>
               </span>
@@ -431,11 +431,11 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
                 {row.rounds ? ` · ${row.rounds} kārtas` : ""}
                 {row.location ? ` · ${row.location}` : ""}
               </span>
-              <span className="mt-1 flex flex-wrap gap-x-4">
-                <a className="inline-flex h-9 items-center gap-1 font-medium text-pine" href={chessResultsHref(row.url)} target="_blank" rel="noreferrer">
+              <span className="mt-2 flex flex-wrap gap-2">
+                <a className="glass-btn inline-flex h-9 items-center gap-1 rounded-full px-3 font-medium text-pine" href={chessResultsHref(row.url)} target="_blank" rel="noreferrer">
                   chess-results <ExternalLink className="size-3.5" aria-hidden />
                 </a>
-                <button type="button" className="inline-flex h-9 items-center gap-1 font-medium text-pine" onClick={() => downloadIcs(row)}>
+                <button type="button" className="glass-btn inline-flex h-9 items-center gap-1 rounded-full px-3 font-medium text-pine" onClick={() => downloadIcs(row)}>
                   <CalendarPlus className="size-4" aria-hidden /> Kalendārā
                 </button>
               </span>
@@ -598,7 +598,7 @@ export function ShareButton({ name, tournament }: { name: string; tournament: To
   return (
     <button
       type="button"
-      className="mt-4 mr-5 inline-flex h-12 items-center gap-2 text-sm font-medium text-pine"
+      className="glass-btn mt-4 mr-3 inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-pine"
       onClick={async () => {
         setState("…");
         const result = await shareImage(name, tournament);
@@ -698,19 +698,19 @@ export function GoalLine({ tournament, light = false }: { tournament: Tournament
             )}
           </p>
           {editing ? (
-            <div className="mt-1 flex flex-wrap gap-1.5">
+            <div className="mt-2 flex flex-wrap gap-2">
               {options.map((value) => (
                 <button
                   key={value}
                   type="button"
                   onClick={() => choose(value)}
-                  className={`h-9 min-w-9 rounded-lg px-2 text-sm tabular-nums ${light ? "border border-white/40 text-white" : "border border-line"} ${goal === value ? (light ? "bg-white text-pine" : "bg-pine text-white") : ""}`}
+                  className={`h-9 min-w-9 rounded-full px-3 text-sm tabular-nums ${goal === value ? (light ? "glass-sheen bg-white text-pine" : "glass-btn-on") : light ? "glass-btn-light text-white" : "glass-btn"}`}
                 >
                   {formatPoints(value)}
                 </button>
               ))}
               {goal != null ? (
-                <button type="button" onClick={() => choose(null)} className="h-9 px-2 text-sm underline underline-offset-4">
+                <button type="button" onClick={() => choose(null)} className={`h-9 rounded-full px-3 text-sm ${light ? "glass-btn-light text-white" : "glass-btn"}`}>
                   Noņemt
                 </button>
               ) : null}

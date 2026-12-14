@@ -6,6 +6,7 @@ Publiskā lapa ir Cloudflare Worker. Pārlūks nesaņem chess-results sīkdatnes
 
 | Fails | Loma |
 | --- | --- |
+| `src/styles.css` `.card`, `.glass-btn`, `.glass-btn-on`, `.glass-btn-light`, `.glass-sheen` | Stikls arī saturam (tikai CSS): kartītes ir caurspīdīgs stikls ar gaišu augšmalu un iekšēju spīdumu (bez otra blur, jo tās jau ir uz matētā paneļa); pogas ir stikla “tabletes” (`-on` — izvēlēta vai ieslēgta, zaļa; `-light` — uz zaļās kartītes); kārtu kvadrātiņi un rezultātu apļi patur savu krāsu, virsū spīdums un mala. Nospiežot poga nedaudz saspiežas (izņemot samazinātu kustību). |
 | `src/styles.css` `.glass`, `.glass-pine`, `.glass-tab` | Stikla izskats peldošajām vadīklām (tikai CSS: `backdrop-filter` blur + saturate, iekšējās ēnas); bez `@supports` — necaurspīdīgs |
 | `src/components/valters-app.tsx` | Piecas sadaļas (arī “Tuvākie” — `NearView`), sadaļu josla (`SideNav`: kreisā ikonu josla / apakšējā josla telefonā), galvene, Aktuālā trīs paneļi, partiju rindas, nākamās partijas bloks |
 | `src/components/panels.tsx` | Aktuālā paneļi: nākamā turnīra kalendāra lapiņa (rāda vidējais panelis), mēneša kalendārs, sezonas skaitļi un stabiņi “Turnīrs pēc turnīra”, telefona sezonas rinda (`SeasonGlance`) |

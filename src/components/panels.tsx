@@ -162,14 +162,14 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
         </p>
         <div className="flex items-center gap-1">
           {shift !== 0 ? (
-            <button type="button" onClick={() => { setShift(0); setPicked(null); }} className="mr-1 h-8 rounded-full px-3 text-sm font-medium text-pine">
+            <button type="button" onClick={() => { setShift(0); setPicked(null); }} className="glass-btn mr-1 h-8 rounded-full px-3 text-sm font-medium text-pine">
               Šodien
             </button>
           ) : null}
-          <button type="button" onClick={() => { setShift((v) => v - 1); setPicked(null); }} aria-label="Iepriekšējais mēnesis" className="inline-flex size-10 items-center justify-center rounded-full">
+          <button type="button" onClick={() => { setShift((v) => v - 1); setPicked(null); }} aria-label="Iepriekšējais mēnesis" className="glass-btn inline-flex size-10 items-center justify-center rounded-full">
             <ChevronLeft className="size-5" aria-hidden />
           </button>
-          <button type="button" onClick={() => { setShift((v) => v + 1); setPicked(null); }} aria-label="Nākamais mēnesis" className="inline-flex size-10 items-center justify-center rounded-full">
+          <button type="button" onClick={() => { setShift((v) => v + 1); setPicked(null); }} aria-label="Nākamais mēnesis" className="glass-btn inline-flex size-10 items-center justify-center rounded-full">
             <ChevronRight className="size-5" aria-hidden />
           </button>
         </div>
@@ -246,7 +246,7 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
           type="button"
           onClick={() => setGridOpen((open) => !open)}
           aria-expanded={gridOpen}
-          className="order-2 mt-2 h-11 self-start px-1 text-sm font-medium text-pine lg:hidden"
+          className="glass-btn order-2 mt-2 h-11 self-start rounded-full px-4 text-sm font-medium text-pine lg:hidden"
         >
           {gridOpen ? "Paslēpt mēneša kalendāru" : "Rādīt mēneša kalendāru"}
         </button>
