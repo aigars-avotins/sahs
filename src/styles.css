@@ -24,9 +24,6 @@
 }
 
 
-/* Tailwind's dark: (used by the Liquid Glass UI files) follows the page's own theme switch. */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
-
 @theme {
   --font-sans: "Outfit Variable", "Avenir Next", "Segoe UI", sans-serif;
   /* One sans family for headings and text, like the panel layout it follows. */

@@ -36,17 +36,17 @@ for (const width of [375, 768, 1440]) {
       await expectNoWideElements(page);
       await page.screenshot({ path: `screenshots/${width}-${dark ? "dark" : "light"}.png`, fullPage: true });
       // The tournament going on now has its own tab, with the next round marked in its game list.
-      await page.getByRole("tab", { name: "Tuvākie", exact: true }).click();
+      await page.getByRole("button", { name: "Tuvākie", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Notiekošais turnīrs" })).toBeVisible();
       await expect(page.getByRole("heading", { name: /^Rīgas turnīrs/ })).toBeVisible();
       await expect(page.getByText("Nākamā", { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await expectNoWideElements(page);
-      await page.getByRole("tab", { name: "Pretinieki", exact: true }).click();
-      await expect(page.getByRole("tab", { name: "Pretinieki", exact: true })).toHaveAttribute("aria-selected", "true");
+      await page.getByRole("button", { name: "Pretinieki", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Pretinieki", exact: true })).toHaveAttribute("aria-current", "page");
       if (width < 768) {
         // While typing, the phone's bottom bar steps aside from the keyboard and comes back after.
-        const nav = page.getByRole("navigation", { name: "Sadaļu josla" });
+        const nav = page.getByRole("navigation", { name: "Sadaļas" });
         await page.getByRole("textbox", { name: "Meklēt pretinieku vai klubu" }).focus();
         await expect(nav).toBeHidden();
         await page.getByRole("textbox", { name: "Meklēt pretinieku vai klubu" }).blur();
@@ -54,7 +54,7 @@ for (const width of [375, 768, 1440]) {
       }
       await page.getByRole("button", { name: /Bērziņš, Jānis/ }).click();
       await expect(page.getByRole("heading", { name: "Bērziņš, Jānis" })).toBeVisible();
-      await page.getByRole("tab", { name: "Statistika", exact: true }).click();
+      await page.getByRole("button", { name: "Statistika", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Pēc krāsas" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Visas partijas" })).toBeVisible();
       await page.getByRole("button", { name: /1\. kārta pret Bērziņš, Jānis/ }).click();
@@ -124,11 +124,11 @@ test("quiet day: hero sentence, official best place, panels in order, rules fold
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expectNoWideElements(page);
     await page.screenshot({ path: "screenshots/375-quiet.png", fullPage: true });
-    await page.getByRole("tab", { name: "Tuvākie", exact: true }).click();
+    await page.getByRole("button", { name: "Tuvākie", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Tuvākie turnīri" })).toBeVisible();
     await expect(page.getByRole("heading", { name: /^Rīgas turnīrs/ }).first()).toBeVisible();
     await expectNoWideElements(page);
-    await page.getByRole("tab", { name: "Statistika", exact: true }).click();
+    await page.getByRole("button", { name: "Statistika", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Pa kārtām" })).toBeVisible();
     const how = page.locator("details", { has: page.getByText("Kā tas rēķināts", { exact: true }) });
     expect(await how.count()).toBeGreaterThan(0);

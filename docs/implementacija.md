@@ -6,7 +6,6 @@ Publiskā lapa ir Cloudflare Worker. Pārlūks nesaņem chess-results sīkdatnes
 
 | Fails | Loma |
 | --- | --- |
-| `src/components/liquid-glass/` | Liquid Glass UI (MIT, https://liquidglass.onemorethink.dev), faili no tā reģistra bez izmaiņām: `GlassButton` (galvenes pogas: atjaunot, paziņojumi, tēma) un `GlassLens` (izvēlētā sadaļa joslā ir stikla lēca, kas pārvietojas uz nākamo). Stiklu zīmē WebGL2; bez tā paliek parastais CSS izskats. Vajag `@ui-sdk/core` un `@ui-sdk/react` (beta, piesprausta versija 0.1.0-beta.13). Vienīgā izmaiņa: `dom-snapshot.ts` sākumā `// @ts-nocheck`, jo `@cloudflare/workers-types` pārdefinē globālo `Element`. Tailwind `dark:` seko lapas tēmai (`@custom-variant dark` stilos). |
 | `src/styles.css` `.glass`, `.glass-pine`, `.glass-tab` | Stikla izskats peldošajām vadīklām (tikai CSS: `backdrop-filter` blur + saturate, iekšējās ēnas); bez `@supports` — necaurspīdīgs |
 | `src/components/valters-app.tsx` | Piecas sadaļas (arī “Tuvākie” — `NearView`), sadaļu josla (`SideNav`: kreisā ikonu josla / apakšējā josla telefonā), galvene, Aktuālā trīs paneļi, partiju rindas, nākamās partijas bloks |
 | `src/components/panels.tsx` | Aktuālā paneļi: nākamā turnīra kalendāra lapiņa (rāda vidējais panelis), mēneša kalendārs, sezonas skaitļi un stabiņi “Turnīrs pēc turnīra”, telefona sezonas rinda (`SeasonGlance`) |
