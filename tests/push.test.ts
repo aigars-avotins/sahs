@@ -237,3 +237,26 @@ test("a phone that wants only pairings gets no results; a subscription made befo
   assert.deepEqual(await center.announce(day), { fresh: 2, sent: 3 }, "result and pairing to the old phone, only the pairing to the quiet one");
   assert.deepEqual(sent.filter((url) => url.endsWith("/quiet")).length, 1);
 });
+
+test("new kinds of messages start quietly; a renewed subscription keeps the phone's choice", async () => {
+  const sql = sqlite();
+  const sent: string[] = [];
+  const center = new PushCenter(sql, (async (url: string) => (sent.push(url), new Response(null, { status: 201 }))) as unknown as typeof fetch);
+  const phone = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
+  const keys = { p256dh: toBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", phone.publicKey))), auth: AUTH };
+  center.subscribe({ ...sub("https://fcm.googleapis.com/fcm/send/a", keys), only: "pairings" });
+  center.subscribe({ ...sub("https://fcm.googleapis.com/fcm/send/b", keys), previous: "https://fcm.googleapis.com/fcm/send/a" });
+  center.unsubscribe("https://fcm.googleapis.com/fcm/send/a");
+  const row = sql.exec("SELECT only_pairings FROM push_subscription WHERE endpoint = ?", "https://fcm.googleapis.com/fcm/send/b").toArray()[0];
+  assert.equal(Number(row.only_pairings), 1, "the renewal keeps 'only pairings'");
+  center.subscribe({ ...sub("https://fcm.googleapis.com/fcm/send/b", keys), only: "all" });
+  const d = dossier();
+  const t = d.tournaments[0];
+  Object.assign(t, { startDate: "2026-12-19", endDate: "2026-12-19" });
+  // An older deploy knew only pairings, results and summaries: the entry already in the list is not news.
+  sql.exec("INSERT INTO push_meta(key, value) VALUES ('announced', '[]')");
+  assert.deepEqual(await center.announce(d), { fresh: 0, sent: 0 });
+  const later = structuredClone(d);
+  later.tournaments.push({ ...structuredClone(t), id: "777", name: "Jauns turnīrs" });
+  assert.deepEqual(await center.announce(later), { fresh: 1, sent: 1 }, "a really new entry is sent");
+});

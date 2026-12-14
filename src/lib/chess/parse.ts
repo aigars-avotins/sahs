@@ -92,7 +92,7 @@ export function pointsText(value: number | null | undefined): string {
   const shown = formatPoints(value);
   const whole = Math.floor(value + 1e-9);
   if (Math.abs(value - whole - 0.5) < 0.01) return `${shown} punkta`;
-  return `${shown} ${whole % 10 === 1 && whole % 100 !== 11 ? "punkts" : "punkti"}`;
+  return `${shown} ${plural(whole, "punkts", "punkti")}`;
 }
 
 export function formatPoints(value: number | null): string {
@@ -740,6 +740,11 @@ export function personName(name: string): string {
   const [surname, ...given] = name.split(",");
   const first = given.join(",").trim();
   return first ? `${first} ${surname.trim()}` : name.trim();
+}
+
+/** Latvian count words: 1, 21, 31 … take the singular, 11 does not ("21 partija", "11 partijas"). */
+export function plural(count: number, one: string, many: string): string {
+  return Math.abs(count) % 10 === 1 && Math.abs(count) % 100 !== 11 ? one : many;
 }
 
 /** "uzvara", "neizšķirts", "zaudējums"; an unknown result is read from the score when there is one. */

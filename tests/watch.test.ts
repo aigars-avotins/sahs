@@ -142,3 +142,58 @@ test("FIDE: only rapid counts for the first rapid rating; year in numbers counts
   assert.deepEqual([year.played, year.wins, year.losses, year.percent, year.bestPlace], [4, 3, 1, 75, null], "a running tournament has no best place yet");
   assert.equal(yearInNumbers(d.tournaments, "1999", d.today), null);
 });
+
+test("between the days of a longer event, before the next pairing: checks every 10 min, not 30 s", async () => {
+  const { QUIET_TTL } = await import("../src/lib/chess/coordinator.server");
+  const d = withRounds(3, 7);
+  const t = d.tournaments[0];
+  Object.assign(t, { startDate: "2026-10-17", endDate: "2026-10-31", schedule: [{ round: 4, date: "2026-10-31", time: "10:00" }] });
+  assert.equal(refreshInterval(d, noon), QUIET_TTL);
+  t.schedule.push({ round: 3, date: d.today, time: "10:00" });
+  assert.equal(refreshInterval(d, noon), ACTIVE_TTL, "a round today: every 30 s");
+});
+
+test("a failed optional page waits before it is asked again; a needed one is left to the coordinator", async () => {
+  const { SourceCoordinator, ACTIVE_TTL: active } = await import("../src/lib/chess/coordinator.server");
+  let clock = noon;
+  let saved: any;
+  const asked: string[] = [];
+  const fetcher = (async (url: string) => (asked.push(url), new Response("x", { status: 500 }))) as unknown as typeof fetch;
+  const coordinator = new SourceCoordinator({ read: async () => saved && structuredClone(saved), write: async (s) => { saved = structuredClone(s); } }, fetcher, () => clock, async (ms) => { clock += ms; });
+  const job = async (source: any) => {
+    await source.memo("oppday:1:5:3", 7 * 86_400_000, () => source.request("https://chess-results.com/opp"), { optional: true }).catch(() => null);
+    return { ok: true as const, dossier: dossier(), stale: false, warning: null };
+  };
+  await coordinator.load(job);
+  clock += active + 1;
+  await coordinator.load(job);
+  assert.equal(asked.length, 1, "not again 30 s later");
+  clock += 15 * 60_000;
+  await coordinator.load(job);
+  assert.equal(asked.length, 2, "again after 15 min");
+});
+
+test("tournament morning: wake at 07:00, a morning note before the first result, a new entry once", async () => {
+  const { morningWake, morningNotes, entries } = await import("../src/lib/chess/alerts");
+  const d = withRounds(0, 7);
+  const t = d.tournaments[0];
+  Object.assign(t, { startDate: "2026-10-25", endDate: "2026-10-25", location: "Rīgas Šaha skola, Rīga", schedule: [] });
+  assert.equal(morningWake(d, noon), Date.parse("2026-10-25T05:00:00Z"), "07:00 in Riga the next morning (summer time ended that night)");
+  assert.equal(entries(d)[0].title, "Valters pieteikts");
+  assert.match(entries(d)[0].body, /25\.10\.2026 · 7 kārtas\.$/);
+  Object.assign(t, { startDate: d.today, endDate: d.today, schedule: [{ round: 1, date: d.today, time: "10:00" }, { round: 2, date: d.today, time: "11:00" }] });
+  assert.equal(entries(d).length, 0, "started: no longer news");
+  assert.match(morningNotes(d)[0].body, /1\. kārta 10:00 · šodien 2 kārtas · Rīgas Šaha skola\.$/);
+  t.games = withRounds(1, 7).tournaments[0].games;
+  assert.equal(morningNotes(d).length, 0, "after the first result it is no longer morning news");
+});
+
+test("calendar feed and Latvian counts", async () => {
+  const { calendarFeed } = await import("../src/lib/calendar");
+  const { plural } = await import("../src/lib/chess/parse");
+  const ics = calendarFeed(withRounds(3, 7));
+  assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
+  assert.match(ics, /X-WR-CALNAME:Valtera šaha turnīri/);
+  assert.equal((ics.match(/BEGIN:VEVENT/g) ?? []).length, 1);
+  assert.deepEqual([1, 11, 21, 2].map((n) => plural(n, "partija", "partijas")), ["partija", "partijas", "partija", "partijas"]);
+});

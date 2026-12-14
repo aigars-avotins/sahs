@@ -1,4 +1,3 @@
-/** Chess-results load-balances requests onto its numbered S-node hosts. */
 /**
  * A link taken from scraped HTML, made absolute and kept only if it points to chess-results
  * over HTTPS; anything else becomes the site's home page. Used for every outgoing link we render.

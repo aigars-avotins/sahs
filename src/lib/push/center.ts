@@ -86,7 +86,12 @@ export class PushCenter {
       if (count >= SUBSCRIBE_RATE) return "busy";
       this.setMeta("rate", { hour, count: count + 1 });
     }
-    const only = (input as { only?: unknown }).only === "pairings" ? 1 : 0;
+    // The page says what this phone wants; a renewal from the service worker does not know, so it
+    // keeps what this or the replaced subscription had.
+    const { only: said, previous } = input as { only?: unknown; previous?: unknown };
+    const had = (endpoint: unknown) =>
+      typeof endpoint === "string" ? this.sql.exec("SELECT only_pairings FROM push_subscription WHERE endpoint = ?", endpoint).toArray()[0]?.only_pairings : undefined;
+    const only = said === "pairings" ? 1 : said === "all" ? 0 : Number(had(target.endpoint) ?? had(previous) ?? 0);
     this.sql.exec(
       "INSERT INTO push_subscription(endpoint, p256dh, auth, created, only_pairings) VALUES (?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, only_pairings = excluded.only_pairings",
       target.endpoint,
@@ -118,10 +123,16 @@ export class PushCenter {
       this.setMeta("announced", current);
       return { fresh: 0, sent: 0 };
     }
-    const fresh = current.filter((key) => !known.includes(key));
+    // A kind of message added by a later deploy starts like the first run did: what is already out
+    // (every entered tournament, say) is remembered, not announced as news.
+    const seeded = this.meta<string[]>("kinds") ?? ["pairing", "result", "day"];
+    const quiet = new Set(messages.filter((message) => !seeded.includes(message.kind)).map((message) => message.key));
+    if (quiet.size) this.setMeta("kinds", [...new Set([...seeded, ...messages.map((message) => message.kind)])]);
+    const fresh = current.filter((key) => !known.includes(key) && !quiet.has(key));
+    if (quiet.size) this.setMeta("announced", [...known, ...[...quiet].filter((key) => !known.includes(key))].slice(-200));
     if (!fresh.length) return { fresh: 0, sent: 0 };
     // Remembered before sending: a failure halfway must not send the rest twice.
-    this.setMeta("announced", [...known, ...fresh].slice(-200));
+    this.setMeta("announced", [...(this.meta<string[]>("announced") ?? known), ...fresh].slice(-200));
     const targets = this.sql
       .exec("SELECT endpoint, p256dh, auth, only_pairings FROM push_subscription")
       .toArray()

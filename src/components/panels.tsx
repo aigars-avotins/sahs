@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { compactTournamentName, formatDate, formatPoints, isPlayed, shortTournamentName } from "@/lib/chess/parse";
+import { compactTournamentName, plural, formatDate, formatPoints, isPlayed, shortTournamentName } from "@/lib/chess/parse";
 import { bestPlace, currentClass, isRunning, nextClassStep, normFor, roundsSoFar } from "@/lib/chess/progress";
 import { sportClass } from "@/lib/chess/insights";
 import { scoreRate } from "@/lib/chess/stats";
@@ -20,7 +20,7 @@ function daysBetween(from: string, to: string): number {
 function inDays(days: number): string {
   if (days <= 0) return "šodien";
   if (days === 1) return "rīt";
-  return `pēc ${days} ${days % 10 === 1 && days % 100 !== 11 ? "dienas" : "dienām"}`;
+  return `pēc ${days} ${plural(days, "dienas", "dienām")}`;
 }
 
 /** Every day from start to end (inclusive), as ISO dates. */
@@ -334,9 +334,9 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
           </div>
         </dl>
         <p className="mt-2 text-xs text-muted">
-          {draws} {draws % 10 === 1 && draws % 100 !== 11 ? "neizšķirts" : "neizšķirti"}, {played.length - wins - draws}{" "}
-          {(played.length - wins - draws) % 10 === 1 && (played.length - wins - draws) % 100 !== 11 ? "zaudējums" : "zaudējumi"} ·{" "}
-          {tournaments.length} {tournaments.length % 10 === 1 && tournaments.length % 100 !== 11 ? "turnīrs" : "turnīri"}, tikai nospēlētās partijas.
+          {draws} {plural(draws, "neizšķirts", "neizšķirti")}, {played.length - wins - draws}{" "}
+          {plural(played.length - wins - draws, "zaudējums", "zaudējumi")} ·{" "}
+          {tournaments.length} {plural(tournaments.length, "turnīrs", "turnīri")}, tikai nospēlētās partijas.
         </p>
       </div>
       <section className="card px-5 py-4" aria-labelledby="season-bars">
@@ -428,7 +428,7 @@ export function SeasonGlance({ dossier, onOpen }: { dossier: Dossier; onOpen: ()
         <span className="block text-sm text-muted">Kopā</span>
         <span className="block font-medium">
           {rate == null ? "" : `${rate}% punktu · `}
-          {played.length} {played.length % 10 === 1 && played.length % 100 !== 11 ? "partija" : "partijas"}{best != null ? ` · labākā vieta ${best}.` : ""}
+          {played.length} {plural(played.length, "partija", "partijas")}{best != null ? ` · labākā vieta ${best}.` : ""}
         </span>
       </span>
       <span className="shrink-0 text-sm font-medium text-pine">Statistika</span>

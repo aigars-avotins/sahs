@@ -183,7 +183,8 @@ async function resubscribe(old) {
     const subscription =
       (await self.registration.pushManager.getSubscription()) ||
       (await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
-    await post("/push/subscribe", subscription.toJSON());
+    // The server copies this phone's choice ("only pairings") from the old subscription.
+    await post("/push/subscribe", { ...subscription.toJSON(), previous: old ? old.endpoint : undefined });
     if (old && old.endpoint !== subscription.endpoint) await post("/push/unsubscribe", { endpoint: old.endpoint });
   } catch {
     // The page renews the subscription on its next visit.

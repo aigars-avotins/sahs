@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { CalendarPlus, CheckCircle2, ChevronRight, Clock, ExternalLink, Share2, Target } from "lucide-react";
-import { colorWord, compactTournamentName, formatDate, formatPoints, pointsText, resultWord, shortTournamentName, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
+import { colorWord, plural, compactTournamentName, formatDate, formatPoints, pointsText, resultWord, shortTournamentName, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
 import { safeStorage } from "@/lib/storage";
+import { enteredRow, icsFile, type CalendarRow } from "@/lib/calendar";
 import { chessResultsHref } from "@/lib/chess/source-url";
 import {
   FIDE_FLOOR,
@@ -24,12 +25,12 @@ import {
 } from "@/lib/chess/progress";
 import { sportClass } from "@/lib/chess/insights";
 import { PLAYER } from "@/lib/chess/config";
-import type { Dossier, Game, GameResult, NextGame, Tournament, Upcoming } from "@/lib/chess/types";
+import type { Dossier, Game, GameResult, NextGame, Tournament } from "@/lib/chess/types";
 
 const box = "min-w-0 card p-4";
 
 function roundWord(count: number): string {
-  return count % 10 === 1 && count % 100 !== 11 ? "kārtas" : "kārtām";
+  return plural(count, "kārtas", "kārtām");
 }
 
 /* ---------- 1. Sports class ---------- */
@@ -357,47 +358,8 @@ export function Timetable({ tournament, now, light = false }: { tournament: Tour
 
 /* ---------- 5. Upcoming tournaments ---------- */
 
-function icsFor(row: Upcoming): string {
-  const day = (iso: string) => iso.replace(/-/g, "");
-  const next = new Date(`${row.endDate || row.startDate}T12:00:00Z`);
-  next.setUTCDate(next.getUTCDate() + 1);
-  const escape = (text: string) => text.replace(/([,;\\])/g, "\\$1").replace(/\n/g, " ");
-  return [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//saha//LV",
-    "BEGIN:VEVENT",
-    `UID:${row.id}@saha`,
-    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`,
-    `DTSTART;VALUE=DATE:${day(row.startDate)}`,
-    `DTEND;VALUE=DATE:${next.toISOString().slice(0, 10).replace(/-/g, "")}`,
-    `SUMMARY:${escape(row.name)}`,
-    row.location ? `LOCATION:${escape(row.location)}` : "",
-    `URL:${row.url}`,
-    "END:VEVENT",
-    "END:VCALENDAR",
-  ]
-    .filter(Boolean)
-    .join("\r\n");
-}
-
-/** An entered tournament in the shape the calendar file needs. */
-function enteredAsRow(tournament: Tournament): Upcoming {
-  return {
-    id: tournament.id,
-    name: shortTournamentName(tournament.name),
-    startDate: tournament.startDate || tournament.endDate,
-    endDate: tournament.endDate,
-    url: chessResultsHref(tournament.playerUrl || tournament.url),
-    location: tournament.location,
-    timeControl: tournament.timeControl,
-    rounds: tournament.roundsScheduled,
-    fideRated: false,
-  };
-}
-
-function downloadIcs(row: Upcoming) {
-  const blob = new Blob([icsFor(row)], { type: "text/calendar" });
+function downloadIcs(row: CalendarRow) {
+  const blob = new Blob([icsFile([row])], { type: "text/calendar" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
   link.download = `turnirs-${row.id}.ics`;
@@ -418,6 +380,13 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
     <section id="nakamie" data-reveal className={`${box} scroll-mt-28`}>
       <h3 className="text-xl">Nākamie turnīri</h3>
       <p className="mt-1 text-sm text-muted">Valtera līmenim, tuvākie augšā.</p>
+      <p className="mt-2 text-sm">
+        <a href="webcal://saha.kalns.eu/calendar.ics" className="glass-btn inline-flex h-11 items-center gap-2 rounded-full px-4 font-medium text-pine">
+          <CalendarPlus className="size-4" aria-hidden />
+          Abonēt Valtera turnīrus kalendārā
+        </a>
+        <span className="mt-1 block text-xs text-muted">Telefona vai Google kalendārs pats pievieno turnīrus, kuros Valters pieteikts.</span>
+      </p>
       <ul className="mt-3 grid grid-cols-1 gap-3">
         {items.map(({ tournament, row }) =>
           tournament ? (
@@ -435,7 +404,7 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
                 <a className="glass-btn inline-flex h-11 items-center gap-1 rounded-full px-4 font-medium text-pine" href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
                   chess-results <ExternalLink className="size-3.5" aria-hidden />
                 </a>
-                <button type="button" className="glass-btn inline-flex h-11 items-center gap-1 rounded-full px-4 font-medium text-pine" onClick={() => downloadIcs(enteredAsRow(tournament))}>
+                <button type="button" className="glass-btn inline-flex h-11 items-center gap-1 rounded-full px-4 font-medium text-pine" onClick={() => downloadIcs(enteredRow(tournament))}>
                   <CalendarPlus className="size-4" aria-hidden /> Kalendārā
                 </button>
               </span>
@@ -694,10 +663,12 @@ export function YearCard({ name, dossier }: { name: string; dossier: Dossier }) 
   const year = String(Number(dossier.today.slice(0, 4)) - (month === 1 ? 1 : 0));
   const data = yearInNumbers(dossier.tournaments, year, dossier.today);
   if (!data) return null;
+  const before = yearInNumbers(dossier.tournaments, String(Number(year) - 1), dossier.today);
+  const compare = before ? `${before.year}. gadā ${before.percent}%` : "";
   const facts = [
-    `${data.tournaments} ${data.tournaments === 1 ? "turnīrs" : "turnīri"}`,
-    `${data.played} ${data.played % 10 === 1 && data.played % 100 !== 11 ? "partija" : "partijas"}`,
-    `${data.wins} ${data.wins % 10 === 1 && data.wins % 100 !== 11 ? "uzvara" : "uzvaras"}, ${data.draws} neizšķ., ${data.losses} zaud.`,
+    `${data.tournaments} ${plural(data.tournaments, "turnīrs", "turnīri")}`,
+    `${data.played} ${plural(data.played, "partija", "partijas")}`,
+    `${data.wins} ${plural(data.wins, "uzvara", "uzvaras")}, ${data.draws} neizšķ., ${data.losses} zaud.`,
   ];
   const notes = [
     data.bestPlace ? `Labākā vieta: ${data.bestPlace}.` : "",
@@ -708,7 +679,7 @@ export function YearCard({ name, dossier }: { name: string; dossier: Dossier }) 
     <section className={box}>
       <h3 className="text-xl">{data.year}. gads skaitļos</h3>
       <p className="mt-1 font-display text-5xl leading-none text-pine tabular-nums">{data.percent}%</p>
-      <p className="mt-1 text-sm text-muted">no iespējamajiem punktiem</p>
+      <p className="mt-1 text-sm text-muted">no iespējamajiem punktiem{compare ? ` · ${compare}` : ""}</p>
       <p className="mt-3 text-sm">{facts.join(" · ")}</p>
       {notes.length ? (
         <ul className="mt-2 grid gap-1 text-sm text-muted">
@@ -724,7 +695,7 @@ export function YearCard({ name, dossier }: { name: string; dossier: Dossier }) 
           title: `${data.year}. gads šahā`,
           when: facts.join(" · "),
           big: `${data.percent}%`,
-          bigLabel: "no iespējamajiem punktiem",
+          bigLabel: compare ? `punktu · ${compare}` : "no iespējamajiem punktiem",
           side: data.bestPlace ? `${data.bestPlace}.` : "",
           sideLabel: "labākā vieta",
           notes,

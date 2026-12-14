@@ -2,6 +2,7 @@ import handler from "@tanstack/react-start/server-entry";
 export { ChessCache } from "./chess-cache";
 import { EDGE_SECONDS, edgeCacheKey, missingAsset } from "./lib/edge-cache";
 import { pushRoute, type PushEnv } from "./lib/push/routes";
+import { calendarRoute } from "./lib/calendar";
 
 /**
  * Baseline security headers for the pages and server functions this Worker answers
@@ -42,6 +43,9 @@ export default {
     // Pairing notifications for closed pages: never cached, answered by the Durable Object.
     const push = await pushRoute(request, env);
     if (push) return withSecurityHeaders(push);
+    // The calendar feed family calendars subscribe to.
+    const calendar = await calendarRoute(request, env as Parameters<typeof calendarRoute>[1]);
+    if (calendar) return withSecurityHeaders(calendar);
     const key = edgeCacheKey(request, env?.CF_VERSION_METADATA?.id ?? "");
     // Workers expose the zone cache as caches.default (not in the DOM CacheStorage type).
     const cache = key && typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;

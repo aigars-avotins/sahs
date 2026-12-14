@@ -1,5 +1,5 @@
 import { safeStorage } from "../storage";
-import { colorWord, formatDate, formatPoints, isBye, meetings, personName, resultWord } from "./parse";
+import { colorWord, compactTournamentName, formatDate, formatPoints, isBye, meetings, personName, resultWord, rigaInstant } from "./parse";
 import { allRoundsDone, normFor } from "./progress";
 
 export { allRoundsDone };
@@ -29,12 +29,65 @@ export function shouldWatch(dossier: Dossier): boolean {
   );
 }
 
-/** pairing: next opponent; result: one round's result; day: end of the day or of the tournament. */
-export type AnnouncementKind = "pairing" | "result" | "day";
+/**
+ * pairing: next opponent; result: one round's result; day: end of the day or of the tournament;
+ * morning: a tournament day begins; entry: Valters is entered in a new tournament.
+ */
+export type AnnouncementKind = "pairing" | "result" | "day" | "morning" | "entry";
 export type Announcement = { key: string; kind: AnnouncementKind; title: string; body: string; tag: string; tournamentId: string; round?: number; line?: string };
 
 /** The tags the phone groups by: a result never replaces the pairing still on screen. */
-export const TAGS: Record<AnnouncementKind, string> = { pairing: "valters-next", result: "valters-result", day: "valters-day" };
+export const TAGS: Record<AnnouncementKind, string> = { pairing: "valters-next", result: "valters-result", day: "valters-day", morning: "valters-day", entry: "valters-entry" };
+
+function nextDay(iso: string): string {
+  const date = new Date(`${iso}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+/** 07:00 in Riga on the start day of a tournament that starts today or tomorrow, if still ahead. */
+export function morningWake(dossier: Dossier, now: number): number | null {
+  const days = [dossier.today, nextDay(dossier.today)];
+  const times = dossier.tournaments
+    .filter((t) => days.includes(t.startDate || t.endDate))
+    .map((t) => rigaInstant(t.startDate || t.endDate, "07:00"))
+    .filter((at): at is number => at != null && at > now);
+  return times.length ? Math.min(...times) : null;
+}
+
+/**
+ * The morning of a tournament day, before any of the day's rounds has a result: where and when.
+ * Without a timetable only the first day counts.
+ */
+export function morningNotes(dossier: Dossier): Announcement[] {
+  const today = dossier.today;
+  return dossier.tournaments.flatMap((tournament): Announcement[] => {
+    if (!onToday(tournament, today)) return [];
+    const todays = tournament.schedule.filter((row) => row.date === today).sort((a, b) => a.round - b.round);
+    if (!todays.length && (tournament.startDate || tournament.endDate) !== today) return [];
+    const rounds = todays.length ? todays.map((row) => row.round) : null;
+    const started = tournament.games.some((game) => game.score != null && (!rounds || rounds.includes(game.round)));
+    if (started) return [];
+    const first = todays[0];
+    const parts = [compactTournamentName(tournament.name)];
+    if (first) parts.push(`${first.round}. kārta${first.time ? ` ${first.time}` : ""}`);
+    if (todays.length > 1) parts.push(`šodien ${todays.length} kārtas`);
+    else if (!todays.length && tournament.roundsScheduled) parts.push(`${tournament.roundsScheduled} kārtas`);
+    if (tournament.location) parts.push(tournament.location.split(",")[0].trim());
+    return [{ key: `morning|${tournament.id}|${today}`, kind: "morning", title: "Šodien turnīrs", body: parts.join(" · ") + ".", tag: TAGS.morning, tournamentId: tournament.id }];
+  });
+}
+
+/** A tournament Valters has just been entered in (it appears in his list before it starts). */
+export function entries(dossier: Dossier): Announcement[] {
+  return dossier.tournaments.flatMap((tournament): Announcement[] => {
+    const start = tournament.startDate || tournament.endDate;
+    if (!start || start <= dossier.today) return [];
+    const days = tournament.endDate && tournament.endDate !== start ? `${formatDate(start).slice(0, 6)}–${formatDate(tournament.endDate)}` : formatDate(start);
+    const rounds = tournament.roundsScheduled ? ` · ${tournament.roundsScheduled} kārtas` : "";
+    return [{ key: `entry|${tournament.id}`, kind: "entry", title: "Valters pieteikts", body: `${compactTournamentName(tournament.name)} · ${days}${rounds}.`, tag: TAGS.entry, tournamentId: tournament.id }];
+  });
+}
 
 /**
  * The pairing as a phone says it: board, colour, start time, the opponent with their points so far
@@ -151,11 +204,11 @@ export function daySummaries(dossier: Dossier): Announcement[] {
 }
 
 /**
- * Everything a refresh may announce, in the order a phone should show it: results, then the next
- * pairing, then the day's summary.
+ * Everything a refresh may announce, in the order a phone should show it: the morning note, results,
+ * then the next pairing, then the day's summary; a new entry last.
  */
 export function announcements(dossier: Dossier): Announcement[] {
-  return [...roundResults(dossier), ...pairingMessages(dossier), ...daySummaries(dossier)];
+  return [...morningNotes(dossier), ...roundResults(dossier), ...pairingMessages(dossier), ...daySummaries(dossier), ...entries(dossier)];
 }
 
 /**

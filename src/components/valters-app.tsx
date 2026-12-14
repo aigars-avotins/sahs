@@ -78,6 +78,7 @@ import {
   colorWord,
   meetings,
   resultWord,
+  plural,
 } from "@/lib/chess/parse";
 import { paceOf, scopedDossier, scoreRate } from "@/lib/chess/stats";
 import { safeStorage } from "@/lib/storage";
@@ -1169,7 +1170,7 @@ function LiveStatus({ tournament, alerts }: { tournament: Tournament; alerts: Al
 }
 
 function playedRounds(count: number): string {
-  return count % 10 === 1 && count % 100 !== 11 ? `Nospēlēta ${count} kārta` : `Nospēlētas ${count} kārtas`;
+  return plural(count, `Nospēlēta ${count} kārta`, `Nospēlētas ${count} kārtas`);
 }
 
 function RoundNote({ dossier, tournament, featured }: { dossier: Dossier; tournament: Tournament; featured: boolean }) {
@@ -1213,13 +1214,13 @@ function StatsView({ dossier }: { dossier: Dossier }) {
   const unplayed = unplayedCounts(scoped.tournaments);
   const summary = [
     tournamentCountLabel(totals.tournaments),
-    `${totals.games} ${totals.games % 10 === 1 && totals.games % 100 !== 11 ? "partija" : "partijas"}`,
+    `${totals.games} ${plural(totals.games, "partija", "partijas")}`,
     `${totals.wins}–${totals.draws}–${totals.losses}`,
   ].join(" · ");
   const unplayedNote = [
-    unplayed.forfeitWins ? `${unplayed.forfeitWins} ${unplayed.forfeitWins === 1 ? "uzvara" : "uzvaras"} bez spēles` : "",
-    unplayed.forfeitLosses ? `${unplayed.forfeitLosses} ${unplayed.forfeitLosses === 1 ? "zaudējums" : "zaudējumi"} bez spēles` : "",
-    unplayed.byes ? `${unplayed.byes} ${unplayed.byes === 1 ? "brīva kārta" : "brīvas kārtas"}` : "",
+    unplayed.forfeitWins ? `${unplayed.forfeitWins} ${plural(unplayed.forfeitWins, "uzvara", "uzvaras")} bez spēles` : "",
+    unplayed.forfeitLosses ? `${unplayed.forfeitLosses} ${plural(unplayed.forfeitLosses, "zaudējums", "zaudējumi")} bez spēles` : "",
+    unplayed.byes ? `${unplayed.byes} ${plural(unplayed.byes, "brīva kārta", "brīvas kārtas")}` : "",
   ].filter(Boolean);
   return (
     // minmax(0, 1fr): long nowrap names inside must truncate instead of widening the page.
@@ -2075,7 +2076,7 @@ function historyLine(games: Game[]): string {
   const wins = games.filter((game) => game.result === "win").length;
   const draws = games.filter((game) => game.result === "draw").length;
   const losses = games.filter((game) => game.result === "loss").length;
-  const times = games.length === 1 ? "1 reizi" : `${games.length} reizes`;
+  const times = `${games.length} ${plural(games.length, "reizi", "reizes")}`;
   return `Jau ${times} · ${wins}–${draws}–${losses}`;
 }
 
@@ -2088,7 +2089,7 @@ function latestMeeting(games: Game[]): Game | null {
 }
 
 function tournamentCountLabel(count: number): string {
-  return count % 10 === 1 && count % 100 !== 11 ? `${count} turnīrs` : `${count} turnīri`;
+  return plural(count, `${count} turnīrs`, `${count} turnīri`);
 }
 
 function Glance({ glance }: { glance: OpponentGlance }) {

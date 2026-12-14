@@ -4,6 +4,8 @@ import { isChessResultsUrl } from "./source-url";
 import { allRoundsDone } from "./progress";
 
 export const MINUTE = 60_000;
+/** The longest a failed page waits before it is asked for again. */
+const RETRY_FAILED = 15 * MINUTE;
 /** Running tournament: player card and pairing page at most this often, so a new pairing appears quickly. */
 export const ACTIVE_TTL = 30_000;
 /** First retry after a failure (doubling up to 15 min). */
@@ -46,7 +48,12 @@ export interface StateStore {
 }
 export interface SourceContext {
   /** With `keepStale`, a failed reload (other than a source refusal) returns the previous value instead of throwing. */
-  memo<T>(key: string, ttl: number, load: () => Promise<T>, options?: { keepStale?: boolean }): Promise<T>;
+  /**
+   * keepStale: on failure return the last good value. optional: the caller does without the value,
+   * so after a failure it is not asked for again until the wait (its TTL, at most 15 min) is over.
+   * A keepStale value with an old copy waits the same way.
+   */
+  memo<T>(key: string, ttl: number, load: () => Promise<T>, options?: { keepStale?: boolean; optional?: boolean }): Promise<T>;
   /** The cached value (fresh or not), without loading anything. */
   peek<T>(key: string): T | undefined;
   request(url: string, init?: RequestInit): Promise<Response>;
@@ -88,7 +95,11 @@ export function refreshInterval(dossier: Dossier, now: number): number {
   if (live.length) {
     const hour = rigaHour(now);
     const night = hour >= 23 || hour < 7;
-    const otherDay = live.every((t) => t.nextGame?.startsOn && t.nextGame.startsOn > today);
+    // No game today: the pairing says another day, or the timetable has no round today (between the
+    // weekends of a longer event, before the next round is paired).
+    const otherDay = live.every(
+      (t) => (t.nextGame?.startsOn && t.nextGame.startsOn > today) || (!t.nextGame && t.schedule.length > 0 && !t.schedule.some((row) => row.date === today)),
+    );
     return night || otherDay ? QUIET_TTL : ACTIVE_TTL;
   }
   // A tournament not fully read yet (its page failed once) and not over: retry soon, not in an hour.
@@ -174,17 +185,28 @@ export class SourceCoordinator {
     await this.store.write(state);
     const context: SourceContext = {
       peek: <T,>(key: string) => state.entries[key]?.value as T | undefined,
-      memo: async <T,>(key: string, ttl: number, load: () => Promise<T>, options?: { keepStale?: boolean }): Promise<T> => {
+      memo: async <T,>(key: string, ttl: number, load: () => Promise<T>, options?: { keepStale?: boolean; optional?: boolean }): Promise<T> => {
         const cached = state.entries[key];
         if (cached && this.now() - cached.at < ttl) return cached.value as T;
+        // A page that just failed is not asked for again on every 30 s check: it waits its own TTL,
+        // at most 15 minutes, with the last good value meanwhile. A page the refresh cannot do
+        // without is left to the coordinator's own retry (1 min and up).
+        const failed = state.entries[`fail:${key}`];
+        if (failed && ((options?.keepStale && cached) || options?.optional) && this.now() - failed.at < Math.min(ttl, RETRY_FAILED)) {
+          if (options?.keepStale && cached) return cached.value as T;
+          throw new SourceError(String(failed.value));
+        }
         let value: T;
         try {
           value = await load(); // Validate before replacing the last good value.
         } catch (error) {
           // A refusal (429, captcha) must still abort the whole batch.
-          if (options?.keepStale && cached && !isRefusal(error)) return cached.value as T;
+          if (isRefusal(error)) throw error;
+          if (!(error as { retryNow?: boolean }).retryNow) state.entries[`fail:${key}`] = { at: this.now(), value: error instanceof Error ? error.message : String(error) };
+          if (options?.keepStale && cached) return cached.value as T;
           throw error;
         }
+        delete state.entries[`fail:${key}`];
         state.entries[key] = { at: this.now(), value };
         await this.store.write(state);
         return value;
@@ -230,6 +252,8 @@ export class SourceCoordinator {
         }
         // Pairing pages, rankings and pairing markers matter only while their tournament runs.
         else if (/^(?:round|ranking|seen|oppday|snrfix):/.test(key) && !liveIds.has(key.split(":")[1])) delete state.entries[key];
+        // Failure markers matter only for their short wait.
+        else if (key.startsWith("fail:") && this.now() - state.entries[key].at > RETRY_FAILED) delete state.entries[key];
         // Opponent lookups are not tied to a listed tournament; drop them once they would be refetched anyway.
         else if (key.startsWith("glance:") && this.now() - state.entries[key].at > HISTORY_TTL) delete state.entries[key];
       }

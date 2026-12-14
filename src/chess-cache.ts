@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { shouldWatch } from "./lib/chess/alerts";
+import { morningWake, shouldWatch } from "./lib/chess/alerts";
 import { ACTIVE_TTL, MINUTE, SourceCoordinator, type SourceContext } from "./lib/chess/coordinator.server";
 import { scrapeDossier } from "./lib/chess/scrape.server";
 import { SqlStateStore } from "./lib/chess/sql-store";
@@ -59,12 +59,19 @@ export class ChessCache extends DurableObject {
    * Visits start refreshes; nothing polls without them, with one exception: while a tournament is
    * on and at least one phone is subscribed to pairing notifications, the alarm wakes this object
    * when the coordinator next allows a check (its usual 30 s / 10 min policy), so a pairing still
-   * reaches a phone whose page is closed. Otherwise no alarm.
+   * reaches a phone whose page is closed. Before a tournament day it wakes at 07:00 that morning.
+   * Otherwise no alarm.
    */
   private async plan(result: LoadResult) {
-    if (result.ok && this.push.count() > 0 && shouldWatch(result.dossier)) {
+    const subscribed = result.ok && this.push.count() > 0;
+    const wake = subscribed ? morningWake(result.dossier, Date.now()) : null;
+    if (subscribed && shouldWatch(result.dossier)) {
       const due = Date.parse(result.dossier.nextCheckAt);
       await this.ctx.storage.setAlarm(Math.max(Number.isFinite(due) ? due : 0, Date.now() + ACTIVE_TTL) + 1000);
+    } else if (wake != null) {
+      // A tournament starts today or tomorrow: wake up at 07:00 that morning even if nobody visits,
+      // so the morning note and the round-1 pairing still reach phones whose page is closed.
+      await this.ctx.storage.setAlarm(wake);
     } else if ((await this.ctx.storage.getAlarm()) != null) {
       await this.ctx.storage.deleteAlarm();
     }

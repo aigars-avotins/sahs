@@ -6,18 +6,17 @@ import {
 import { CACHE_OBJECT, EXTRA_PLACE, EXTRA_TOURNAMENTS, PLAYER } from "./config";
 import { classOfName, sportClass } from "./insights";
 import { chessResultsHref } from "./source-url";
-import { ACTIVE_TTL, FINISH_DAYS, FINISH_TTL, HISTORY_TTL, META_TTL, SEARCH_TTL, SourceError, daysBefore, isRefusal, type SourceContext } from "./coordinator.server";
+import { ACTIVE_TTL, FINISH_DAYS, FINISH_TTL, HISTORY_TTL, META_TTL, MINUTE, SEARCH_TTL, SourceError, daysBefore, isRefusal, type SourceContext } from "./coordinator.server";
 import type { LoadResult, NextGame, OpponentDay, OpponentGlance, Placing, ScheduleRow, Upcoming } from "./types";
 const FIDE_ID = PLAYER.fideId;
-const MINUTE_MS = 60_000;
 const UA = "ValtersAssistant/2.0 (personal chess dashboard; +https://kalns.eu)";
 const MAX_TOURNAMENTS = 100;
 /** Pairing page of a round whose pairing is already known. */
 const PAIRED_TTL = 3 * 60_000;
 /** Final ranking lists change only for late corrections. */
-const FINAL_TTL = 30 * 24 * 60 * MINUTE_MS;
+const FINAL_TTL = 30 * 24 * 60 * MINUTE;
 /** Upcoming tournaments: the federation's list and their pages. */
-const UPCOMING_TTL = 12 * 60 * MINUTE_MS;
+const UPCOMING_TTL = 12 * 60 * MINUTE;
 /** At most this many upcoming candidates get their tournament page read (date, place, rating). */
 const UPCOMING_MAX = 6;
 const SEARCH_URL = "https://chess-results.com/spielersuche.aspx?lan=1";
@@ -84,7 +83,7 @@ async function searchPlayer(source: SourceContext): Promise<SearchHit[]> {
 }
 
 async function searchByFide(source: SourceContext, fideId: string): Promise<SearchHit[]> {
-  return source.memo(`glance:${fideId}`, HISTORY_TTL, async () => (await searchFide(source, fideId) ?? []).slice(0, 30));
+  return source.memo(`glance:${fideId}`, HISTORY_TTL, async () => (await searchFide(source, fideId) ?? []).slice(0, 30), { optional: true });
 }
 
 function glanceFrom(fideId: string, hits: SearchHit[]): OpponentGlance {
@@ -125,7 +124,7 @@ export async function withGlance(source: SourceContext, next: NextGame, tourname
       // The opponent's card this round: their games so far in this tournament, and their FIDE ID.
       const snr = next.opponentSnr;
       const card = await source.memo(`oppday:${tournamentId}:${snr}:${next.round}`, HISTORY_TTL, async () => {
-        const parsed = parsePlayerCard((await request(source, `https://chess-results.com/tnr${tournamentId}.aspx?lan=1&art=9&snr=${snr}`)).html);
+        const parsed = await readCard(source, tournamentId, snr);
         const day: OpponentDay = {
           points: parsed.points,
           games: parsed.games
@@ -133,7 +132,7 @@ export async function withGlance(source: SourceContext, next: NextGame, tourname
             .map((game) => ({ round: game.round, opponent: game.opponent, result: game.result, color: game.color })),
         };
         return { fideId: parsed.fideId, day };
-      });
+      }, { optional: true });
       next = { ...next, oppDay: card.day };
       fide ||= card.fideId;
     }
@@ -229,7 +228,15 @@ export async function scrapeDossier(source: SourceContext): Promise<Extract<Load
   };
 }
 
-class IdentityMismatch extends Error {}
+/** The card shows someone else: asked again at once with a fresh start number, so no failure wait. */
+class IdentityMismatch extends Error {
+  readonly retryNow = true;
+}
+
+/** A player's card in a tournament (art=9), parsed. */
+async function readCard(source: SourceContext, tournamentId: string, snr: string): Promise<CardParse> {
+  return parsePlayerCard((await request(source, `https://chess-results.com/tnr${tournamentId}.aspx?lan=1&art=9&snr=${snr}`)).html);
+}
 
 async function tournamentData(source: SourceContext, found: SearchHit, today: string, onActive: (active: boolean) => void) {
   // Before round 1 the organiser may re-sort the start list, and the start number from the hourly
@@ -244,7 +251,7 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
   // Copy: the memoized value is shared state and must not absorb local fallbacks.
   const meta = { ...cached, location: cached.location || EXTRA_PLACE[hit.id] || "" };
   if (!hit.fieldSize && !meta.fieldSize) {
-    const size = await source.memo(`field:${hit.id}`, HISTORY_TTL, () => participantCount(source, hit.id));
+    const size = await source.memo(`field:${hit.id}`, HISTORY_TTL, () => participantCount(source, hit.id), { optional: true });
     if (size) meta.fieldSize = size;
   }
   const endDate = meta.eventDate || hit.endDate;
@@ -255,7 +262,9 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
   const justEnded = !active && Boolean(endDate) && endDate < today && endDate >= daysBefore(today, FINISH_DAYS);
   const cardTtl = active ? ACTIVE_TTL : justEnded ? FINISH_TTL : HISTORY_TTL;
   const loadCard = (snr: string) => async () => {
-    const parsed = parsePlayerCard((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=9&snr=${snr}`)).html);
+    const parsed = await readCard(source, hit.id, snr);
+    // Strips every accent (not only Latvian ones, as foldName does) and all but letters: only to
+    // confirm the card is Valters's own, whatever spelling the organiser typed.
     const normalize = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z]/g, "");
     if (normalize(parsed.name) !== normalize(hit.name)) throw new IdentityMismatch("Spēlētāja identitāte neatbilst; iepriekšējie dati saglabāti.");
     return parsed;
@@ -300,16 +309,17 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
       else if (next) next = { ...next, url, ...when };
     }
     // The latest round was a bye and the next one is not paired yet: that bye is the news
-    // (no opponent, no board; the point is already credited).
+    // (no opponent, no board; the point is already credited). Not after the last round: then the
+    // tournament is over, and a "next" bye would keep it running (30 s checks) until midnight.
     const latest = [...card.games].sort((a, b) => b.round - a.round)[0];
-    if (!next && latest && isBye(latest.opponent) && latest.round === lastRound) {
+    if (!next && latest && isBye(latest.opponent) && latest.round === lastRound && latest.round < (meta.roundsScheduled ?? Infinity)) {
       next = byeRound(latest.round, chessResultsHref(hit.playerHref), latest.score);
     }
     const ranking = await optional(
       source.memo(`ranking:${hit.id}`, 15 * 60_000, async () => {
         const html = (await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=1`)).html;
         return { placing: parsePlacing(html, card.name, hit.snr, true) };
-      }, { keepStale: true }),
+      }, { keepStale: true, optional: true }),
       null,
     );
     placing = ranking?.placing ?? null;
@@ -317,14 +327,14 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
     // Final list: shared place and tiebreaks. Re-read hourly while late results may still come.
     placing = await optional(
       source.memo(`final:${hit.id}`, justEnded ? FINISH_TTL : FINAL_TTL, async () =>
-        parsePlacing((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=1`)).html, card.name, hit.snr, false), { keepStale: true }),
+        parsePlacing((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=1`)).html, card.name, hit.snr, false), { keepStale: true, optional: true }),
       null,
     );
   }
   // Round times for the day: known before any pairing, so the page can show the whole timetable.
   const soon = Boolean(endDate) && endDate >= today && (meta.startDate || endDate) <= daysAfter(today, 1);
   const schedule = soon
-    ? await optional(source.memo(`sched:${hit.id}`, 60 * MINUTE_MS, async () => parseSchedule((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=14`)).html), { keepStale: true }), [])
+    ? await optional(source.memo(`sched:${hit.id}`, 60 * MINUTE, async () => parseSchedule((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=14`)).html), { keepStale: true }), [])
     : [];
   if (next) next = await withGlance(source, next, hit.id);
   return { hit: { ...hit, endDate }, card, meta, next, placing, schedule };
@@ -354,7 +364,14 @@ async function upcomingFor(
   if (!level) return [];
   const listed = await source.memo("fed:LAT", UPCOMING_TTL, async () => parseFederationList((await request(source, "https://chess-results.com/fed.aspx?lan=1&fed=LAT")).html), { keepStale: true });
   const known = new Set(hits.map((hit) => hit.id));
-  const candidates = listed.filter((row) => !known.has(row.id) && classOfName(row.name) === level).slice(0, UPCOMING_MAX);
+  // Past events already read are left out before the cap: the list is sorted by last update, so
+  // finished ones could otherwise fill every place and hide a tournament still to come.
+  const past = (id: string) => {
+    const meta = source.peek<TournamentMeta | null>(`meta:v2:${id}`);
+    const date = meta?.eventDate || meta?.startDate || "";
+    return Boolean(date) && date < today;
+  };
+  const candidates = listed.filter((row) => !known.has(row.id) && classOfName(row.name) === level && !past(row.id)).slice(0, UPCOMING_MAX);
   const found: Upcoming[] = [];
   for (const row of candidates) {
     // A page that cannot be read is remembered as null too, so it is not asked again every refresh.
