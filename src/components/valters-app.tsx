@@ -269,7 +269,6 @@ export function ValtersPending() {
           <Rook tone="white" className="size-16 rounded-xl bg-pine p-1" />
           <h1 className="text-4xl text-ink">{DISPLAY_NAME}</h1>
         </div>
-        <p className="mt-4 max-w-md text-lg text-muted">Nolasa turnīrus un partijas no chess-results.com.</p>
       </div>
     </Shell>
   );
@@ -316,7 +315,6 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
     return (
       <Shell>
         <div className="mx-auto max-w-xl px-5 py-20">
-          <p className="text-sm font-medium text-pine">chess-results.com</p>
           <h1 className="mt-2 text-4xl">{DISPLAY_NAME}</h1>
           <p className="mt-4 text-lg text-muted">{result.error}</p>
           <button
@@ -389,11 +387,7 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
         ) : null}
       </main>
       <footer className="mx-auto max-w-[1400px] px-4 pt-4 pb-10 text-sm text-muted sm:px-6">
-        Dati tikai no{" "}
-        <a className="underline decoration-line underline-offset-4" href="https://chess-results.com/" target="_blank" rel="noreferrer">
-          chess-results.com
-        </a>
-        . Turnīra laikā lapa atjaunojas pati. Atjaunots {formatStamp(result.dossier.fetchedAt)}.
+        Turnīra laikā lapa atjaunojas pati. Atjaunots {formatStamp(result.dossier.fetchedAt)}.
         <span className="mt-3 flex items-center gap-2 sm:hidden">
           <ThemeToggle /> Tēma
         </span>

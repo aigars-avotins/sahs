@@ -395,7 +395,7 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
   return (
     <section id="nakamie" data-reveal className={`${box} scroll-mt-28`}>
       <h3 className="text-xl">Nākamie turnīri</h3>
-      <p className="mt-1 text-sm text-muted">Valtera līmenim no chess-results Latvijas saraksta, tuvākie augšā.</p>
+      <p className="mt-1 text-sm text-muted">Valtera līmenim, tuvākie augšā.</p>
       <ul className="mt-3 grid grid-cols-1 gap-3">
         {items.map(({ tournament, row }) =>
           tournament ? (
@@ -522,6 +522,20 @@ async function shareImage(name: string, tournament: Tournament): Promise<"shared
   const sans = getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
   ctx.fillStyle = "#1e4a38";
   ctx.fillRect(0, 0, 1080, 1350);
+  // The page's chessboard photo under a deep green veil, so the white text stays readable.
+  try {
+    const board = new Image();
+    board.src = "/bg.jpg";
+    await board.decode();
+    const scale = Math.max(1080 / board.naturalWidth, 1350 / board.naturalHeight);
+    const w = board.naturalWidth * scale;
+    const h = board.naturalHeight * scale;
+    ctx.drawImage(board, (1080 - w) / 2, (1350 - h) / 2, w, h);
+    ctx.fillStyle = "rgb(22 56 42 / 0.8)";
+    ctx.fillRect(0, 0, 1080, 1350);
+  } catch {
+    // No photo: the plain green stays.
+  }
   ctx.fillStyle = "#d3e8dd";
   ctx.font = `500 40px ${sans}`;
   ctx.fillText(name, 80, 140);
@@ -571,8 +585,6 @@ async function shareImage(name: string, tournament: Tournament): Promise<"shared
   if (norm && norm.played > 0 && norm.remaining === 0) {
     ctx.fillText(norm.met ? `${norm.target} sporta klases norma izpildīta!` : `${norm.target} klases normai pietrūka ${formatPoints(norm.shortBy)} p.`, 80, line2);
   }
-  ctx.font = `400 30px ${sans}`;
-  ctx.fillText("Dati: chess-results.com", 80, 1280);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) return "failed";
   const file = new File([blob], `turnirs-${tournament.id}.png`, { type: "image/png" });
