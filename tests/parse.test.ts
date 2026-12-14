@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { dayStatus, isBye, parseResult, parsePlayerCard, parseRoundClock, parseRoundDate, personName, rigaInstant, parseRoundPairing, parseTournamentMeta, pendingGameFromCard, rigaToday } from "../src/lib/chess/parse";
 import { paceOf, scopedDossier, scoreRate } from "../src/lib/chess/stats";
 import { dossier, fixture } from "./helpers";
-import { buildDossier, countParticipants, parseSearchResults, parseStandings, parseTournamentMeta } from "../src/lib/chess/parse";
+import { buildDossier, countParticipants, parseSearchResults, parseTournamentMeta } from "../src/lib/chess/parse";
 
 test("saved HTML: results, colors and FIDE identities survive extra row attributes", () => {
   const card = parsePlayerCard(fixture("player-card"));
@@ -78,7 +78,7 @@ test("round start is read with its date and converted from Riga time", () => {
 test("a tournament without any result yet has no place and no points", () => {
   const card = parsePlayerCard(fixture("player-card"));
   card.games = card.games.map(g => ({ ...g, result: "unknown" as const, score: null, resultRaw: "" }));
-  const data = buildDossier({ hits: parseSearchResults(fixture("search")), cards: [card], metas: [parseTournamentMeta(fixture("tournament"))], nextGames: [null], standings: [null], today: "2026-10-20", fetchedAt: "2026-10-20T09:00:00Z", fideId: "11662255" });
+  const data = buildDossier({ hits: parseSearchResults(fixture("search")), cards: [card], metas: [parseTournamentMeta(fixture("tournament"))], nextGames: [null], today: "2026-10-20", fetchedAt: "2026-10-20T09:00:00Z", fideId: "11662255" });
   assert.equal(data.tournaments[0].rank, null); assert.equal(data.tournaments[0].points, null);
   assert.equal(data.totals.tournaments, 0); assert.equal(data.totals.bestRank, null);
 });
@@ -86,7 +86,7 @@ test("forfeits keep their points but are not played games; byes are not opponent
   const card = parsePlayerCard(fixture("player-card"));
   card.games[0] = { ...card.games[0], resultRaw: "+", result: "win", score: 1 };
   card.games[1] = { ...card.games[1], opponent: "bye", resultRaw: "½", result: "draw", score: 0.5 };
-  const data = buildDossier({ hits: parseSearchResults(fixture("search")), cards: [card], metas: [parseTournamentMeta(fixture("tournament"))], nextGames: [null], standings: [null], today: "2026-10-24", fetchedAt: "2026-10-24T09:00:00Z", fideId: "11662255" });
+  const data = buildDossier({ hits: parseSearchResults(fixture("search")), cards: [card], metas: [parseTournamentMeta(fixture("tournament"))], nextGames: [null], today: "2026-10-24", fetchedAt: "2026-10-24T09:00:00Z", fideId: "11662255" });
   assert.equal(data.tournaments[0].games[0].unplayed, "forfeit"); assert.equal(data.tournaments[0].games[1].unplayed, "bye");
   assert.equal(data.totals.games, 0); assert.equal(data.totals.wins, 0); assert.equal(data.totals.tournaments, 1);
   assert.equal(data.opponents.some(o => o.name === "bye"), false);
@@ -101,7 +101,7 @@ test("a bye (real chess-results markup) is a credited point, not a game to play,
   assert.equal(pendingGameFromCard(card, "tnr1.aspx"), null);
   const seat = parseRoundPairing(fixture("bye-round"), "11", 5, "url");
   assert.equal(seat?.pending, false); assert.equal(seat?.opponent, "brīvs"); assert.equal(seat?.opponentTitle, "");
-  const data = buildDossier({ hits: parseSearchResults(fixture("search")), cards: [card], metas: [parseTournamentMeta(fixture("tournament"))], nextGames: [null], standings: [null], today: "2026-10-24", fetchedAt: "2026-10-24T09:00:00Z", fideId: "11662255" });
+  const data = buildDossier({ hits: parseSearchResults(fixture("search")), cards: [card], metas: [parseTournamentMeta(fixture("tournament"))], nextGames: [null], today: "2026-10-24", fetchedAt: "2026-10-24T09:00:00Z", fideId: "11662255" });
   const games = data.tournaments[0].games;
   assert.equal(games.find((g) => g.round === 5)?.unplayed, "bye");
   assert.equal(data.opponents.some((o) => o.name === "bye"), false);
@@ -119,9 +119,6 @@ test("live pairing and ranking pages (CRg rows, header columns, encoded links) a
   const black = parseRoundPairing(fixture("round-live"), "4", 6, "url");
   assert.equal(black?.color, "black"); assert.equal(black?.opponent, "Kalns, Kārlis"); assert.equal(black?.opponentSnr, "12");
   assert.equal(parseRoundClock(fixture("round-live")), "18:30");
-  const around = parseStandings(fixture("standings-live"), "Avotiņš, Valters", "11");
-  assert.equal(around?.above?.name, "Bērzs, Ints"); assert.equal(around?.above?.points, 3.5); assert.equal(around?.above?.club, "Rīgas Mats");
-  assert.equal(around?.below?.rank, 31);
   assert.equal(countParticipants(fixture("standings-live")), 3);
   assert.equal(parsePlayerCard(fixture("bye-card")).games.find((g) => g.round === 6)?.opponentSnr, "30");
 });

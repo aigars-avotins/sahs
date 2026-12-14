@@ -1,5 +1,8 @@
 import { safeStorage } from "../storage";
-import { isBye, personName } from "./parse";
+import { formatPoints, isBye, personName } from "./parse";
+import { allRoundsDone, normFor } from "./progress";
+
+export { allRoundsDone };
 import type { Dossier, NextGame } from "./types";
 
 export const ALERT_KEY = "valters-alerts";
@@ -22,8 +25,37 @@ export function shouldWatch(dossier: Dossier): boolean {
     (tournament) =>
       tournament.nextGame != null ||
       tournament.awaitingPairing ||
-      tournament.endDate === dossier.today,
+      (tournament.endDate === dossier.today && !allRoundsDone(tournament)),
   );
+}
+
+export type Announcement = { key: string; title: string; body: string };
+
+/**
+ * After the day's last round has a result: one summary (points, place, and on the last day the norm).
+ * The day's rounds come from the timetable; without one, only the end of the whole tournament counts.
+ */
+export function daySummaries(dossier: Dossier): Announcement[] {
+  const today = dossier.today;
+  return dossier.tournaments.flatMap((tournament) => {
+    if (!tournament.endDate || (tournament.startDate || tournament.endDate) > today || tournament.endDate < today) return [];
+    const scored = new Set(tournament.games.filter((game) => game.score != null).map((game) => game.round));
+    const todays = tournament.schedule.filter((row) => row.date === today).map((row) => row.round);
+    const finished = allRoundsDone(tournament);
+    const dayDone = todays.length > 0 && todays.every((round) => scored.has(round)) && !tournament.nextGame?.startsOn?.startsWith(today);
+    if (!finished && !dayDone) return [];
+    const rounds = tournament.roundsScheduled ?? scored.size;
+    const place = tournament.rank ?? tournament.placing?.rank ?? null;
+    const parts = [`${formatPoints(tournament.points ?? 0)} no ${finished ? rounds : scored.size}${finished ? "" : ` (${rounds} kārtas)`}`];
+    if (place) parts.push(`${finished ? "" : "pašlaik "}${place}. vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}`);
+    const norm = finished ? normFor(tournament) : null;
+    if (norm?.possible || norm?.met) parts.push(norm.met ? `${norm.target} klases norma izpildīta!` : `${norm.target} klases normai pietrūka ${formatPoints(norm.shortBy ?? 0)}`);
+    return [{
+      key: `day|${tournament.id}|${today}`,
+      title: finished ? "Turnīrs beidzies" : "Dienas kopsavilkums",
+      body: parts.join(" · ") + ".",
+    }];
+  });
 }
 
 export function freshPairings(previous: string | null, current: string[]): string[] {

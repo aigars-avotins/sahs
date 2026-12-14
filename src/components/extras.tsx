@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { CalendarPlus, CheckCircle2, ChevronRight, Clock, ExternalLink, Share2, Target } from "lucide-react";
-import { compactTournamentName, formatDate, formatPoints, shortTournamentName, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
+import { compactTournamentName, formatDate, formatPoints, pointsText, shortTournamentName, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
 import { safeStorage } from "@/lib/storage";
 import { chessResultsHref } from "@/lib/chess/source-url";
 import {
@@ -9,11 +9,13 @@ import {
   byeFlip,
   currentClass,
   fidePath,
+  fideSteps,
   gameMinutes,
   nextClassStep,
   normFor,
   officialPlace,
   projectedPlace,
+  roundsSoFar,
   seriesGroups,
   stageOf,
   type NormResult,
@@ -23,15 +25,6 @@ import { PLAYER } from "@/lib/chess/config";
 import type { Dossier, Game, NextGame, Tournament, Upcoming } from "@/lib/chess/types";
 
 const box = "min-w-0 card p-4";
-
-function pts(value: number | null | undefined): string {
-  if (value == null) return "—";
-  const shown = formatPoints(value);
-  const whole = Math.floor(value + 1e-9);
-  const half = Math.abs(value - whole - 0.5) < 0.01;
-  if (half) return `${shown} punkta`;
-  return `${shown} ${whole % 10 === 1 && whole % 100 !== 11 ? "punkts" : "punkti"}`;
-}
 
 function roundWord(count: number): string {
   return count % 10 === 1 && count % 100 !== 11 ? "kārtas" : "kārtām";
@@ -139,7 +132,8 @@ export function ProgressLines({ dossier, onOpen }: { dossier: Dossier; onOpen: (
   const tries = step
     ? dossier.tournaments
         .map((tournament) => normFor(tournament))
-        .filter((norm): norm is NormResult => norm != null && norm.target === step.target && norm.played > 0 && norm.remaining === 0)
+        // Only tries that could count (enough games): too few games is not "missed by 0".
+        .filter((norm): norm is NormResult => norm != null && norm.target === step.target && norm.played > 0 && norm.remaining === 0 && norm.possible)
     : [];
   const best = tries.sort((a, b) => b.points - b.needed - (a.points - a.needed))[0];
   let classLine = "";
@@ -185,7 +179,7 @@ export function ProgressLines({ dossier, onOpen }: { dossier: Dossier; onOpen: (
 function HowCounted({ children }: { children: ReactNode }) {
   return (
     <details className="mt-3">
-      <summary className="cursor-pointer text-sm text-muted">Kā tas rēķināts</summary>
+      <summary className="cursor-pointer py-3 text-sm text-muted">Kā tas rēķināts</summary>
       <p className="mt-1 text-xs text-muted">{children}</p>
     </details>
   );
@@ -199,6 +193,7 @@ export function FideCard({ dossier }: { dossier: Dossier }) {
       <section className={box}>
         <h3 className="text-xl">FIDE reitings</h3>
         <p className="mt-1 font-display text-4xl text-pine tabular-nums">{dossier.player.rating}</p>
+        <FideLog dossier={dossier} />
       </section>
     );
   }
@@ -228,12 +223,35 @@ export function FideCard({ dossier }: { dossier: Dossier }) {
           no {path.disregarded.length}: pēc FIDE noteikumiem tādu pirmo turnīru neņem vērā.
         </p>
       ) : null}
+      <FideLog dossier={dossier} />
       {rated ? <p className="mt-1 text-sm text-muted">Nākamie FIDE reitinga turnīri: {rated} (sarakstā “Nākamie turnīri” sadaļā Tuvākie).</p> : null}
       <HowCounted>
         FIDE ātrā šaha noteikumi (2024): vismaz 5 partijas pret reitingotiem 26 mēnešu laikā; aprēķinam pieskaita divus 1800 pretiniekus ar
         neizšķirtu; publicē, ja reitings ir vismaz 1400. Aplēse ir orientējoša.
       </HowCounted>
     </section>
+  );
+}
+
+/** Rated tournaments one by one: the rated games in each, the total so far and the change or estimate after it. */
+function FideLog({ dossier }: { dossier: Dossier }) {
+  const steps = fideSteps(dossier.tournaments, dossier.today);
+  if (!steps.length) return null;
+  return (
+    <details className="mt-2">
+      <summary className="cursor-pointer py-3 text-sm font-medium">Pa reitinga turnīriem</summary>
+      <ol className="grid gap-2 text-sm">
+        {[...steps].reverse().map((step) => (
+          <li key={step.tournament.id} className="grid gap-0.5">
+            <span className="font-medium">{compactTournamentName(step.tournament.name)}</span>
+            <span className="text-muted tabular-nums">
+              {formatDate(step.tournament.endDate)} · {formatPoints(step.points)} no {step.games} pret reitingotiem · kopā {step.total}
+              {step.change != null ? ` · reitings ${step.change > 0 ? "+" : ""}${step.change}` : step.estimate != null ? ` · aplēse ap ${step.estimate}` : ""}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 
@@ -253,8 +271,8 @@ export function PlaceShare({ tournament }: { tournament: Tournament }) {
     <div className="mb-3 text-sm">
       <p>
         {shared
-          ? `${placeText(tournament) ?? `${placing.from}.–${placing.to}.`} vieta. Ar tikpat punktiem (${pts(placing.points)}) bija ${placing.tied} spēlētāji, ${placing.from}.–${placing.to}. vieta.`
-          : `${placing.from}. vieta ar ${pts(placing.points)}, neviens cits ar tikpat punktiem.`}
+          ? `${placeText(tournament) ?? `${placing.from}.–${placing.to}.`} vieta. Ar tikpat punktiem (${pointsText(placing.points)}) bija ${placing.tied} spēlētāji, ${placing.from}.–${placing.to}. vieta.`
+          : `${placing.from}. vieta ar ${pointsText(placing.points)}, neviens cits ar tikpat punktiem.`}
         {placing.ratingChange != null ? ` FIDE reitings ${placing.ratingChange > 0 ? "+" : ""}${placing.ratingChange.toLocaleString("lv")}.` : ""}
       </p>
       {shared && placing.tiebreaks.length ? (
@@ -411,10 +429,10 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
                 {tournament.roundsScheduled ? ` · ${tournament.roundsScheduled} kārtas` : ""}
               </span>
               <span className="mt-2 flex flex-wrap gap-2">
-                <a className="glass-btn inline-flex h-9 items-center gap-1 rounded-full px-3 font-medium text-pine" href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
+                <a className="glass-btn inline-flex h-11 items-center gap-1 rounded-full px-4 font-medium text-pine" href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
                   chess-results <ExternalLink className="size-3.5" aria-hidden />
                 </a>
-                <button type="button" className="glass-btn inline-flex h-9 items-center gap-1 rounded-full px-3 font-medium text-pine" onClick={() => downloadIcs(enteredAsRow(tournament))}>
+                <button type="button" className="glass-btn inline-flex h-11 items-center gap-1 rounded-full px-4 font-medium text-pine" onClick={() => downloadIcs(enteredAsRow(tournament))}>
                   <CalendarPlus className="size-4" aria-hidden /> Kalendārā
                 </button>
               </span>
@@ -433,10 +451,10 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
                 {row.location ? ` · ${row.location}` : ""}
               </span>
               <span className="mt-2 flex flex-wrap gap-2">
-                <a className="glass-btn inline-flex h-9 items-center gap-1 rounded-full px-3 font-medium text-pine" href={chessResultsHref(row.url)} target="_blank" rel="noreferrer">
+                <a className="glass-btn inline-flex h-11 items-center gap-1 rounded-full px-4 font-medium text-pine" href={chessResultsHref(row.url)} target="_blank" rel="noreferrer">
                   chess-results <ExternalLink className="size-3.5" aria-hidden />
                 </a>
-                <button type="button" className="glass-btn inline-flex h-9 items-center gap-1 rounded-full px-3 font-medium text-pine" onClick={() => downloadIcs(row)}>
+                <button type="button" className="glass-btn inline-flex h-11 items-center gap-1 rounded-full px-4 font-medium text-pine" onClick={() => downloadIcs(row)}>
                   <CalendarPlus className="size-4" aria-hidden /> Kalendārā
                 </button>
               </span>
@@ -458,7 +476,7 @@ export function SeriesCard({ dossier }: { dossier: Dossier }) {
       <h3 className="text-xl">Turnīru sērijas</h3>
       {groups.map((group) => {
         const total = group.stages.reduce((sum, t) => sum + (t.points ?? 0), 0);
-        const rounds = group.stages.reduce((sum, t) => sum + (t.roundsScheduled ?? t.games.length), 0);
+        const rounds = group.stages.reduce((sum, t) => sum + roundsSoFar(t, dossier.today), 0);
         return (
           <div key={group.key} className="mt-3">
             <p className="font-medium">
@@ -605,7 +623,7 @@ async function shareImage(name: string, tournament: Tournament): Promise<"shared
     ctx.fillText(`Labākā uzvara: ${personName(win.opponent)}${win.opponentPoints != null ? ` (${formatPoints(win.opponentPoints)} p.)` : ""}`, 80, line2);
     line2 += 64;
   }
-  if (norm && norm.played > 0 && norm.remaining === 0) {
+  if (norm && norm.played > 0 && norm.remaining === 0 && norm.possible) {
     ctx.fillText(norm.met ? `${norm.target} sporta klases norma izpildīta!` : `${norm.target} klases normai pietrūka ${formatPoints(norm.shortBy)} p.`, 80, line2);
   }
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
@@ -649,10 +667,13 @@ export function ShareButton({ name, tournament }: { name: string; tournament: To
 
 /* ---------- 8. The opponent's day ---------- */
 
-export function OppDay({ next, dossier }: { next: NextGame; dossier: Dossier }) {
+export function OppDay({ next, dossier, meetings }: { next: NextGame; dossier: Dossier; meetings: Game[] }) {
+  if (isBye(next.opponent)) return null;
   const day = next.oppDay;
-  if (!day || isBye(next.opponent) || !day.games.length) return null;
+  const games = day?.games ?? [];
   const mark = (result: string) => (result === "win" ? "U" : result === "loss" ? "Z" : result === "draw" ? "½" : "·");
+  const word = (result: string) => (result === "win" ? "uzvara" : result === "loss" ? "zaudējums" : result === "draw" ? "neizšķirts" : "nav rezultāta");
+  // Valters's own games by opponent name: who they have both played.
   const mine = new Map<string, Game[]>();
   for (const tournament of dossier.tournaments) {
     for (const game of tournament.games) {
@@ -661,23 +682,60 @@ export function OppDay({ next, dossier }: { next: NextGame; dossier: Dossier }) 
       mine.set(key, [...(mine.get(key) ?? []), game]);
     }
   }
-  const common = day.games
-    .filter((game) => !isBye(game.opponent) && mine.has(foldName(game.opponent)))
+  const ours = (name: string) => mine.get(foldName(name)) ?? [];
+  const common = games
+    .filter((game) => !isBye(game.opponent) && ours(game.opponent).length)
     .map((game) => {
-      const ours = mine.get(foldName(game.opponent))!;
-      const score = ours.reduce((sum, row) => sum + (row.score ?? 0), 0);
-      return `${personName(game.opponent)}: pretiniekam ${game.result === "win" ? "uzvara" : game.result === "loss" ? "zaudējums" : "neizšķirts"}, Valteram ${formatPoints(score)}/${ours.length}`;
+      const rows = ours(game.opponent);
+      const score = rows.reduce((sum, row) => sum + (row.score ?? 0), 0);
+      return `${personName(game.opponent)}: pretiniekam ${word(game.result)}, Valteram ${formatPoints(score)}/${rows.length}`;
     });
+  const earlier = [...meetings].sort((a, b) => (a.tournamentDate < b.tournamentDate ? 1 : a.tournamentDate > b.tournamentDate ? -1 : b.round - a.round));
+  if (!games.length && earlier.length < 2) return null;
   return (
     <div className="mt-2 text-sm text-on-pine">
-      <p>
-        Pretinieks šajā turnīrā:{" "}
-        <span className="font-medium tabular-nums text-white">{day.games.map((game) => mark(game.result)).join(" ")}</span>
-        {day.points != null ? ` (${formatPoints(day.points)} p.)` : ""}
-      </p>
+      {games.length ? (
+        <p>
+          Pretinieks šajā turnīrā:{" "}
+          <span className="font-medium tabular-nums text-white">{games.map((game) => mark(game.result)).join(" ")}</span>
+          {day?.points != null ? ` (${formatPoints(day.points)} p.)` : ""}
+        </p>
+      ) : null}
       {common.length ? <p className="mt-0.5">Kopīgi pretinieki: {common.slice(0, 3).join(" · ")}.</p> : null}
+      <details className="mt-1">
+        <summary className="cursor-pointer py-3 font-medium text-white">Vairāk par pretinieku</summary>
+        {games.length ? (
+          <>
+            <p className="mt-1 text-white">Viņa partijas šajā turnīrā</p>
+            <ul className="mt-1 grid gap-1">
+              {games.map((game) => (
+                <li key={game.round} className="tabular-nums">
+                  {game.round}. kārta · {colorName(game.color)} · pret {isBye(game.opponent) ? "brīvs" : personName(game.opponent)}: {word(game.result)}
+                  {!isBye(game.opponent) && ours(game.opponent).length ? " · arī Valtera pretinieks" : ""}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {earlier.length ? (
+          <>
+            <p className="mt-3 text-white">Valtera partijas pret viņu</p>
+            <ul className="mt-1 grid gap-1">
+              {earlier.map((game) => (
+                <li key={`${game.tournamentId}-${game.round}`} className="tabular-nums">
+                  {formatDate(game.tournamentDate)} · {colorName(game.color)}: {word(game.result)} · {compactTournamentName(game.tournamentName)}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+      </details>
     </div>
   );
+}
+
+function colorName(color: string): string {
+  return color === "white" ? "baltie" : color === "black" ? "melnie" : "krāsa nav zināma";
 }
 
 /* ---------- 9. Goal for the tournament ---------- */
@@ -710,13 +768,13 @@ export function GoalLine({ tournament, light = false }: { tournament: Tournament
       {goal != null && !editing ? (
         <p className={tone}>
           <Target className="mr-1 inline size-4 align-[-3px]" aria-hidden />
-          Mērķis: {pts(goal)}.{" "}
+          Mērķis: {pointsText(goal)}.{" "}
           {points >= goal
             ? "Sasniegts!"
             : goal - points > left
               ? "Šoreiz vairs nevar sasniegt."
               : `Vajag vēl ${formatPoints(goal - points)} no ${left} ${roundWord(left)}.`}{" "}
-          <button type="button" className="underline underline-offset-4" onClick={() => setEditing(true)}>
+          <button type="button" className="inline-flex min-h-11 items-center underline underline-offset-4" onClick={() => setEditing(true)}>
             Mainīt
           </button>
         </p>
@@ -725,7 +783,7 @@ export function GoalLine({ tournament, light = false }: { tournament: Tournament
           <p className={tone}>
             <Target className="mr-1 inline size-4 align-[-3px]" aria-hidden />
             {goal == null && !editing ? (
-              <button type="button" className="underline underline-offset-4" onClick={() => setEditing(true)}>
+              <button type="button" className="inline-flex min-h-11 items-center underline underline-offset-4" onClick={() => setEditing(true)}>
                 Uzlikt mērķi šim turnīram
               </button>
             ) : (
@@ -739,13 +797,13 @@ export function GoalLine({ tournament, light = false }: { tournament: Tournament
                   key={value}
                   type="button"
                   onClick={() => choose(value)}
-                  className={`h-9 min-w-9 rounded-full px-3 text-sm tabular-nums ${goal === value ? (light ? "glass-sheen bg-white text-pine" : "glass-btn-on") : light ? "glass-btn-light text-white" : "glass-btn"}`}
+                  className={`h-11 min-w-11 rounded-full px-3 text-sm tabular-nums ${goal === value ? (light ? "glass-sheen bg-white text-pine" : "glass-btn-on") : light ? "glass-btn-light text-white" : "glass-btn"}`}
                 >
                   {formatPoints(value)}
                 </button>
               ))}
               {goal != null ? (
-                <button type="button" onClick={() => choose(null)} className={`h-9 rounded-full px-3 text-sm ${light ? "glass-btn-light text-white" : "glass-btn"}`}>
+                <button type="button" onClick={() => choose(null)} className={`h-11 rounded-full px-4 text-sm ${light ? "glass-btn-light text-white" : "glass-btn"}`}>
                   Noņemt
                 </button>
               ) : null}

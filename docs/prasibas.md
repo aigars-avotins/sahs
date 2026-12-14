@@ -29,7 +29,7 @@ Ja kārtu skaits nav publicēts, lapa neraksta, ka visas kārtas ir nospēlētas
 Statistika skaita tikai nospēlētās partijas: uzvaras/zaudējumi bez spēles un brīvās kārtas tajā neieskaitās (partiju sarakstā tās ir ar “+”, “−” vai “Brīva kārta”, statistikas apakšā ir piezīme ar to skaitu). Statistikā ir tie paši gada un tempa filtri kā Turnīros, un tie maina visu sadaļu. Secība:
 
 - atziņa pirmajā rindā, ja turnīra pirmā un otrā puse atšķiras vismaz par 15 procentpunktiem un katrā pusē ir vismaz 6 partijas: “Līdz šim turnīra otrajā pusē Valters guvis vairāk punktu: 73% pret 46% pirmajā.”, zem tā partiju skaits katrā pusē un piebilde, ka aina vēl var mainīties;
-- kopsavilkums: punktu procents, forma (pēdējās 10 partijas, garākā uzvaru sērija, pašreizējā sērija no 2) un labākā vieta;
+- kopsavilkums: punktu procents, forma (pēdējās 10 partijas, garākā uzvaru sērija, pašreizējā sērija no 2) un labākā vieta (tikai no noslēgušiem turnīriem: vieta pēc 1. kārtas nav rezultāts);
 - “Pa kārtām”: punktu procents katrā kārtas numurā (visu turnīru 1. kārtas kopā un tā tālāk); stabiņš ar mazāk nekā 3 partijām ir bālāks; pieskaroties redzami punkti un pretinieku vidējie punkti turnīra beigās (tikai no noslēgušiem turnīriem); zem tā teikums, vai otrajā pusē pretinieki bija vājāki; tie paši skaitļi tabulā;
 - “Visas partijas”: katra partija kā lauciņš, sagrupēts pa turnīriem, vecākā kreisajā pusē; pieskaroties redzams turnīrs, kārta, krāsa un pretinieks;
 - “Turnīri”: viena rinda katram turnīram ar vietas joslu starp dalībniekiem un punktiem no iespējamajiem;
@@ -49,6 +49,10 @@ Kad chess-results publicē izlozi, pēc atjaunošanas jābūt:
 
 Bez FIDE numura šis kopsavilkums netiek rādīts. Pretinieka citu turnīru partijas netiek skrāpētas.
 
+Zem tā “Vairāk par pretinieku” (atverams): pretinieka partijas šajā turnīrā pa kārtām (krāsa, pretinieks, rezultāts; atzīme, ja tas bijis arī Valtera pretinieks) un visas Valtera partijas pret viņu ar datumu, krāsu un turnīru.
+
+Kamēr gaida izlozi, lapa rāda krāsas līdz šim (“3× baltie, 2× melnie”) un, kura krāsa nākamajā kārtā ir ticamāka: vairāk balto — melnie, vairāk melno — baltie, vienādi — pretēja pēdējai. Tas ir minējums, ne izloze.
+
 ## Partiju rindas
 
 Viena partija ir viena kompakta rinda: pretinieks, zem tā kārta, krāsas aplītis, galds un klubs; labajā malā rezultāta aplis 1, ½ vai 0 krāsā (zaļš, pelēks, sarkans). Vārds “Uzvara”, “Neizšķirts” vai “Zaudējums” ir blakus ciparam platākā ekrānā un vienmēr ekrāna lasītājam.
@@ -65,11 +69,11 @@ Punktu gramatika: ½ un 1 ir “punkts”, no 2 ir “punkti”.
 
 Vārds ir galvenais. FIDE numurs un klubs ir vienā rindā tieši zem vārda; telefonā tur ir tikai klubs (ja tas zināms). Torņa ikona (balts tornis uz lapas zaļā fona; tā pati arī pārlūka un sākuma ekrāna ikonā) pārlādē lapu: telefonā tā ir galvenē, no planšetes platuma — sadaļu joslas augšā. Tornis rāda arī figūru krāsu. Tumšā skata poga ir augšējā labajā stūrī un nepārklāj vārdu; telefonā tā ir lapas apakšā (“Tēma”), lai galvenē paliek vieta. Galvenes pogas ir 40 px. No 1024 px zvaniņam ir uzraksts “Paziņot telefonā” (“Paziņojumi ieslēgti”). Ja tēma nav izvēlēta, tā seko telefona iestatījumam. Ritinot galvene sašaurinās līdz vārdam un pogām. “Dati pirms …” ir pie atjaunošanas pogas, nevis atsevišķā rindā lapas augšā. Ja nav interneta vai serveris neatbild, tur ir mākoņa ikona, un lapa saka, no kura brīža ir rādītie dati. Viena atjaunošana atjauno visas četras sadaļas.
 
-Paziņojuma teksts: ja paziņojumi ir ieslēgti, telefons paziņo, kad chess-results publicē nākamo pretinieku, arī tad, ja lapa ir aizvērta. iPhone tas strādā tikai tad, ja lapa pievienota sākuma ekrānam; pārlūkā bez Web Push lapa jātur atvērta. Lapas nosaukums ir “Valtera šaha statistika”.
+Paziņojuma teksts: ja paziņojumi ir ieslēgti, telefons paziņo, kad chess-results publicē nākamo pretinieku, arī tad, ja lapa ir aizvērta. Pēc dienas pēdējās kārtas (pēc turnīra grafika) nāk viens “Dienas kopsavilkums” (punkti, pašreizējā vieta), pēc turnīra pēdējās kārtas — “Turnīrs beidzies” (punkti, vieta, normas iznākums). iPhone tas strādā tikai tad, ja lapa pievienota sākuma ekrānam; pārlūkā bez Web Push lapa jātur atvērta. Lapas nosaukums ir “Valtera šaha statistika”.
 
 ## Dati
 
-Avots tiek lasīts saudzīgi: viena kopīga kešatmiņa visiem apmeklētājiem, secīgi pieprasījumi, kļūda neaizstāj iepriekšējos derīgos datus. Atjaunošanu sāk apmeklējums; vienīgais izņēmums: turnīra laikā, ja kāds telefons pieteicies paziņojumiem, serveris pārbauda avotu pats pēc tā paša grafika. Jauns pieteikums turnīram parādās stundas laikā. Precīzi intervāli ir README tabulā.
+Avots tiek lasīts saudzīgi: viena kopīga kešatmiņa visiem apmeklētājiem, secīgi pieprasījumi, kļūda neaizstāj iepriekšējos derīgos datus (arī lapā: ja atjaunošana atgriež kļūdu, redzamie dati paliek, atzīmēti kā novecojuši). Kad turnīra pēdējai kārtai ir rezultāts, biežā (30 s) pārbaude beidzas, arī ja beigu datums ir šodien. Atjaunošanu sāk apmeklējums; vienīgais izņēmums: turnīra laikā, ja kāds telefons pieteicies paziņojumiem, serveris pārbauda avotu pats pēc tā paša grafika. Jauns pieteikums turnīram parādās stundas laikā. Precīzi intervāli ir README tabulā.
 
 Pārlūks saglabā pēdējo lapu ar tās datiem, tāpēc to var atvērt arī bez interneta (piemēram, turnīra zālē).
 

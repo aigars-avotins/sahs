@@ -6,7 +6,6 @@ import type {
   Opponent,
   PieceColor,
   NextGame,
-  Standings,
   Placing,
   ScheduleRow,
   Upcoming,
@@ -85,6 +84,15 @@ export function parseResult(raw: string): { result: GameResult; score: number | 
     return { result: score === 1 ? "win" : score === 0 ? "loss" : "draw", score };
   }
   return { result: "unknown", score: null };
+}
+
+/** Points with the Latvian word: "1 punkts", "21 punkts", "2 punkti", "½ punkta", "2½ punkta". */
+export function pointsText(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const shown = formatPoints(value);
+  const whole = Math.floor(value + 1e-9);
+  if (Math.abs(value - whole - 0.5) < 0.01) return `${shown} punkta`;
+  return `${shown} ${whole % 10 === 1 && whole % 100 !== 11 ? "punkts" : "punkti"}`;
 }
 
 export function formatPoints(value: number | null): string {
@@ -318,9 +326,7 @@ export type CardParse = {
   fideId: string;
   points: number | null;
   rank: number | null;
-  performance: number | null;
   rating: number | null;
-  startingRank: number | null;
   birthYear: string;
   games: Array<Omit<Game, "tournamentId" | "tournamentName" | "tournamentDate" | "location">>;
 };
@@ -409,9 +415,7 @@ export function parsePlayerCard(html: string): CardParse {
     fideId: fideId === "0" ? "" : fideId,
     points: parsePoints(info.get("points") ?? ""),
     rank: parsePoints(info.get("rank") ?? ""),
-    performance: parsePoints(info.get("performance rating") ?? ""),
     rating: positiveRating(info.get("rating international") ?? "") ?? positiveRating(info.get("rating") ?? ""),
-    startingRank: parsePoints(info.get("starting rank") ?? ""),
     birthYear: info.get("year of birth") ?? "",
     games,
   };
@@ -543,7 +547,7 @@ export function parseRoundPairing(
   playerName = "",
 ): RoundSeat | null {
   const wanted = snr.trim();
-  const wantedName = playerName ? foldName(playerName).replace(/[^a-z0-9]+/g, " ").trim() : "";
+  const wantedName = playerName ? nameFold(playerName) : "";
   if (!wanted && !wantedName) return null;
   html = roundSection(html, round);
   const at = pairingLayout(html);
@@ -556,7 +560,7 @@ export function parseRoundPairing(
     if (text(at.white) === "White") continue; // header row inside the table
     const whiteSnr = snrIn(cells[at.white]) || text(at.whiteSnr);
     const blackSnr = snrIn(cells[at.black]) || text(at.blackSnr);
-    const folded = (index: number) => foldName(text(index)).replace(/[^a-z0-9]+/g, " ").trim();
+    const folded = (index: number) => nameFold(text(index));
     const bySnr = Boolean(wanted) && (whiteSnr === wanted || blackSnr === wanted);
     const isWhite = bySnr ? whiteSnr === wanted : !whiteSnr && Boolean(wantedName) && folded(at.white) === wantedName;
     const isBlack = !isWhite && (bySnr ? blackSnr === wanted : !blackSnr && Boolean(wantedName) && folded(at.black) === wantedName);
@@ -607,13 +611,9 @@ export function pendingGameFromCard(card: CardParse | null, playerHref: string):
     opponentRating: game.opponentRating,
     opponentFed: game.opponentFed,
     opponentPoints: game.opponentPoints,
-    url: absoluteChessUrl(playerHref),
+    url: chessResultsHref(playerHref),
     startsAt: "",
   };
-}
-
-function absoluteChessUrl(href: string): string {
-  return chessResultsHref(href);
 }
 
 function longerName(...parts: Array<string | undefined>): string {
@@ -625,7 +625,7 @@ function longerName(...parts: Array<string | undefined>): string {
 }
 
 function nameKey(game: Game): string {
-  return `${foldName(game.opponent).replace(/[^a-z0-9]+/g, " ").trim()}::${game.opponentFed}`;
+  return `${nameFold(game.opponent)}::${game.opponentFed}`;
 }
 function opponentKey(game: Game, identities: Map<string, Set<string>>): string {
   if (game.opponentFideId) return `fide:${game.opponentFideId}`;
@@ -750,37 +750,9 @@ export function foldName(value: string): string {
   return value.toLocaleLowerCase("lv").replace(/[āčēģīķļņšūžŗ]/g, (letter) => map[letter] ?? letter);
 }
 
-export function parseStandings(html: string, playerName: string, snr?: string): Standings | null {
-  // Live layout: "Rk. SNo · Name sex FED Rtg Club/City Pts. …"; older pages put club/points one column later.
-  const titles = headerTitles(html);
-  const clubAt = titles.indexOf("Club/City") >= 0 ? titles.indexOf("Club/City") : 8;
-  const pointsAt = titles.indexOf("Pts.") >= 0 ? titles.indexOf("Pts.") : 9;
-  const people = rankingRows(html)
-    .map((row) => {
-      const cells = splitCells(row);
-      if (cells.length < 8) return null;
-      const rank = parsePoints(cellText(cells[0] ?? ""));
-      const named = cells.map(cellText).find((text) => text.includes(",")) ?? "";
-      const name = named || cellText(cells[4] ?? "");
-      if (!rank || rank < 1 || !name.includes(",")) return null;
-      return {
-        rank,
-        name,
-        snr: snrIn(cells.join(" ")),
-        club: cellText(cells[clubAt] ?? ""),
-        points: parsePoints(cellText(cells[pointsAt] ?? "")),
-      };
-    })
-    .filter((row): row is NonNullable<typeof row> => row != null);
-  const normalized = (name: string) => foldName(name).replace(/[^a-z0-9]+/g, " ").trim();
-  const hits = people.map((person, index) => ({ person, index }));
-  const exact = hits.filter(({ person }) => normalized(person.name) === normalized(playerName));
-  const chosen = (snr ? hits.find(({ person }) => person.snr === snr) : undefined) || (exact.length === 1 ? exact[0] : undefined);
-  if (!chosen) return null;
-  return {
-    above: people[chosen.index - 1] ?? null,
-    below: people[chosen.index + 1] ?? null,
-  };
+/** A name for comparing: folded letters, words joined by single spaces. */
+export function nameFold(value: string): string {
+  return foldName(value).replace(/[^a-z0-9]+/g, " ").trim();
 }
 
 /** Readable names for chess-results tiebreak annotations ("Tie Break1: Buchholz …"). */
@@ -826,7 +798,7 @@ export function parsePlacing(html: string, playerName: string, snr: string | und
       return { rank, name, cells, snr: snrIn(cells[at.name]) || snrIn(cells.join(" ")), points: parsePoints(cellText(cells[at.points] ?? "")) };
     })
     .filter((row): row is NonNullable<typeof row> => row != null);
-  const folded = (name: string) => foldName(name).replace(/[^a-z0-9]+/g, " ").trim();
+  const folded = nameFold;
   const me = (snr ? rows.find((row) => row.snr === snr) : undefined) ?? rows.find((row) => folded(row.name) === folded(playerName));
   if (!me) return null;
   const same = rows.filter((row) => me.points != null && row.points != null && Math.abs(row.points - me.points) < 0.01);
@@ -910,7 +882,6 @@ export function buildDossier(input: {
   cards: Array<CardParse | null>;
   metas: Array<TournamentMeta | null>;
   nextGames: Array<NextGame | null>;
-  standings: Array<Standings | null>;
   placings?: Array<Placing | null>;
   schedules?: Array<ScheduleRow[]>;
   upcoming?: Upcoming[];
@@ -946,8 +917,8 @@ export function buildDossier(input: {
     return {
       id: hit.id,
       name,
-      url: absoluteChessUrl(hit.tournamentHref || `tnr${hit.id}.aspx?lan=1`),
-      playerUrl: absoluteChessUrl(hit.playerHref),
+      url: chessResultsHref(hit.tournamentHref || `tnr${hit.id}.aspx?lan=1`),
+      playerUrl: chessResultsHref(hit.playerHref),
       startDate: meta?.startDate || endDate,
       endDate,
       rank: started ? (card?.rank ?? hit.rank) : null,
@@ -956,8 +927,6 @@ export function buildDossier(input: {
       club: hit.club,
       fed: hit.fed,
       points: started ? (card?.points ?? null) : null,
-      performance: card?.performance ?? null,
-      startingRank: card?.startingRank ?? null,
       birthYear: card?.birthYear ?? "",
       location,
       timeControl: meta?.timeControl ?? "",
@@ -967,7 +936,6 @@ export function buildDossier(input: {
       partial: card == null,
       awaitingPairing: Boolean(live && !nextGame && scheduled != null && scoredRounds < scheduled),
       nextGame,
-      standings: input.standings[index] ?? null,
       placing: input.placings?.[index] ?? null,
       schedule: input.schedules?.[index] ?? [],
       fideRated: Boolean(meta?.fideRated),
@@ -1004,7 +972,6 @@ export function buildDossier(input: {
         lastDate: "",
         lastTournament: "",
         lastLocation: "",
-        lastResult: "unknown",
         meetings: [],
       };
       byOpponent.set(key, row);
@@ -1025,7 +992,6 @@ export function buildDossier(input: {
       opponent.lastDate = latest.tournamentDate;
       opponent.lastTournament = latest.tournamentName;
       opponent.lastLocation = latest.location;
-      opponent.lastResult = latest.result;
     }
   }
   opponents.sort((a, b) => b.games - a.games || b.score - a.score || a.name.localeCompare(b.name, "lv"));

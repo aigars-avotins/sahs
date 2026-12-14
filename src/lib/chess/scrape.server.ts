@@ -1,13 +1,13 @@
 import {
   buildDossier, countParticipants, decodeEntities, parsePlayerCard, parseRoundClock,
-  parseRoundPairing, parseSearchResults, parseStandings, parseTournamentMeta,
+  parseRoundPairing, parseSearchResults, parseTournamentMeta,
   isBye, parseRoundDate, parseFederationList, parsePlacing, parseSchedule, parseRoundNumber, pendingGameFromCard, rigaToday, type CardParse, type SearchHit, type TournamentMeta,
 } from "./parse";
 import { CACHE_OBJECT, EXTRA_PLACE, EXTRA_TOURNAMENTS, PLAYER } from "./config";
 import { classOfName, sportClass } from "./insights";
 import { chessResultsHref } from "./source-url";
 import { ACTIVE_TTL, FINISH_DAYS, FINISH_TTL, HISTORY_TTL, META_TTL, SEARCH_TTL, SourceError, daysBefore, isRefusal, type SourceContext } from "./coordinator.server";
-import type { LoadResult, NextGame, OpponentDay, OpponentGlance, Placing, ScheduleRow, Standings, Upcoming } from "./types";
+import type { LoadResult, NextGame, OpponentDay, OpponentGlance, Placing, ScheduleRow, Upcoming } from "./types";
 const FIDE_ID = PLAYER.fideId;
 const MINUTE_MS = 60_000;
 const UA = "ValtersAssistant/2.0 (personal chess dashboard; +https://kalns.eu)";
@@ -79,7 +79,8 @@ async function searchPlayer(source: SourceContext): Promise<SearchHit[]> {
     const unique = new Map(hits.map(h => [h.id, h]));
     for (const extra of EXTRA_TOURNAMENTS) if (!unique.has(extra.id)) unique.set(extra.id, extra);
     return [...unique.values()].slice(0, MAX_TOURNAMENTS);
-  });
+    // A broken search page must not freeze a running tournament: its own pages still work.
+  }, { keepStale: true });
 }
 
 async function searchByFide(source: SourceContext, fideId: string): Promise<SearchHit[]> {
@@ -202,7 +203,7 @@ async function participantCount(source: SourceContext, id: string): Promise<numb
 export async function scrapeDossier(source: SourceContext): Promise<Extract<LoadResult, { ok: true }>> {
   const hits = await searchPlayer(source);
   const today = rigaToday();
-  const cards: Array<CardParse | null> = [], metas: Array<TournamentMeta | null> = [], nextGames: Array<NextGame | null> = [], standings: Array<Standings | null> = [];
+  const cards: Array<CardParse | null> = [], metas: Array<TournamentMeta | null> = [], nextGames: Array<NextGame | null> = [];
   const placings: Array<Placing | null> = [], schedules: ScheduleRow[][] = [];
   const preparedHits: SearchHit[] = [];
   // Serial source access, shared memo entries: historical pages are never fetched every refresh.
@@ -210,21 +211,21 @@ export async function scrapeDossier(source: SourceContext): Promise<Extract<Load
     let active = false;
     try {
       const row = await tournamentData(source, hit, today, (value) => { active = value; });
-      preparedHits.push(row.hit); cards.push(row.card); metas.push(row.meta); nextGames.push(row.next); standings.push(row.neighbors);
+      preparedHits.push(row.hit); cards.push(row.card); metas.push(row.meta); nextGames.push(row.next);
       placings.push(row.placing); schedules.push(row.schedule);
     } catch (error) {
       // A refusal stops everything (the guard must see it), and so does a broken running tournament:
       // the last good snapshot is better than one without its games.
       if (isRefusal(error) || active) throw error;
       // One old tournament that disappeared or changed layout must not block the live ones.
-      preparedHits.push(hit); cards.push(null); metas.push(null); nextGames.push(null); standings.push(null);
+      preparedHits.push(hit); cards.push(null); metas.push(null); nextGames.push(null);
       placings.push(null); schedules.push([]);
     }
   }
   const upcoming = await optional(upcomingFor(source, preparedHits, metas, placings, today), []);
   return {
     ok: true, stale: false, warning: null,
-    dossier: buildDossier({ hits: preparedHits, cards, metas, nextGames, standings, placings, schedules, upcoming, fetchedAt: new Date().toISOString(), today, fideId: FIDE_ID }),
+    dossier: buildDossier({ hits: preparedHits, cards, metas, nextGames, placings, schedules, upcoming, fetchedAt: new Date().toISOString(), today, fideId: FIDE_ID }),
   };
 }
 
@@ -236,7 +237,10 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
   const fixKey = `snrfix:${found.id}:${found.snr}`;
   const moved = source.peek<{ snr: string; playerHref: string }>(fixKey);
   let hit: SearchHit = moved ? { ...found, ...moved } : found;
-  const cached = await source.memo(`meta:v2:${hit.id}`, META_TTL, async () => parseTournamentMeta(await tournamentMetaHtml(source, hit.id)), { keepStale: true });
+  const metaKey = `meta:v2:${hit.id}`;
+  // The upcoming list saves an unreadable page as null; once Valters is entered, read it again.
+  const cached = await source.memo(metaKey, source.peek(metaKey) === null ? 0 : META_TTL, async () => parseTournamentMeta(await tournamentMetaHtml(source, hit.id)), { keepStale: true });
+  if (!cached) throw new Error("Turnīra lapa vēl nav nolasāma.");
   // Copy: the memoized value is shared state and must not absorb local fallbacks.
   const meta = { ...cached, location: cached.location || EXTRA_PLACE[hit.id] || "" };
   if (!hit.fieldSize && !meta.fieldSize) {
@@ -269,7 +273,6 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
     await source.memo(fixKey, HISTORY_TTL, async () => ({ snr: fresh.snr, playerHref: fresh.playerHref }));
   }
   let next: NextGame | null = null;
-  let neighbors = null;
   let placing: Placing | null = null;
   if (active) {
     next = pendingGameFromCard(card, hit.playerHref);
@@ -287,11 +290,13 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
         // A page for a round that is not paired yet may show another round: ignore its seat then.
         const shown = parseRoundNumber(html);
         if (shown != null && shown !== round) return { seat: null, startsAt: "", startsOn: "" };
-        return { seat: parseRoundPairing(html, hit.snr, round, url, card.name), startsAt: parseRoundClock(html), startsOn: parseRoundDate(html) };
+        return { seat: parseRoundPairing(html, hit.snr, round, url, card.name), startsAt: parseRoundClock(html), startsOn: parseRoundDate(html), shown };
       }, { keepStale: true }), { seat: null, startsAt: "", startsOn: "" });
       const when = { startsAt: parsed.startsAt, startsOn: parsed.startsOn || undefined };
       if (parsed.seat?.pending) next = { ...parsed.seat, ...when };
-      else if (parsed.seat && isBye(parsed.seat.opponent)) next = { ...byeRound(round, url, null), ...when };
+      // A bye only from a page that says it is this round: without round dates an unpaired round can
+      // show the previous one, and its bye would be announced again. The card credits a real bye.
+      else if (parsed.seat && isBye(parsed.seat.opponent) && "shown" in parsed && parsed.shown === round) next = { ...byeRound(round, url, null), ...when };
       else if (next) next = { ...next, url, ...when };
     }
     // The latest round was a bye and the next one is not paired yet: that bye is the news
@@ -303,11 +308,10 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
     const ranking = await optional(
       source.memo(`ranking:${hit.id}`, 15 * 60_000, async () => {
         const html = (await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=1`)).html;
-        return { standings: parseStandings(html, card.name, hit.snr), placing: parsePlacing(html, card.name, hit.snr, true) };
+        return { placing: parsePlacing(html, card.name, hit.snr, true) };
       }, { keepStale: true }),
       null,
     );
-    neighbors = ranking?.standings ?? null;
     placing = ranking?.placing ?? null;
   } else if (endDate && endDate < today && card.games.some((game) => game.score != null)) {
     // Final list: shared place and tiebreaks. Re-read hourly while late results may still come.
@@ -323,7 +327,7 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
     ? await optional(source.memo(`sched:${hit.id}`, 60 * MINUTE_MS, async () => parseSchedule((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=14`)).html), { keepStale: true }), [])
     : [];
   if (next) next = await withGlance(source, next, hit.id);
-  return { hit: { ...hit, endDate }, card, meta, next, neighbors, placing, schedule };
+  return { hit: { ...hit, endDate }, card, meta, next, placing, schedule };
 }
 
 function daysAfter(day: string, days: number): string {

@@ -37,7 +37,8 @@ import {
   storedPairings,
   unlockSound,
 } from "@/lib/chess/alerts";
-import { PLAYER, SPORT_CLASS } from "@/lib/chess/config";
+import { PLAYER } from "@/lib/chess/config";
+import { colourOutlook, isRunning, roundsSoFar } from "@/lib/chess/progress";
 import { getDossier } from "@/lib/chess/dossier";
 import { keepOfflineCopy } from "@/lib/offline";
 import { disablePush, enablePush } from "@/lib/push/client";
@@ -72,9 +73,9 @@ import {
   isPlayed,
   isoDate,
   personName,
+  pointsText,
   rigaInstant,
   compactTournamentName,
-  shortTournamentName,
 } from "@/lib/chess/parse";
 import { paceOf, scopedDossier, scoreRate } from "@/lib/chess/stats";
 import { safeStorage } from "@/lib/storage";
@@ -95,17 +96,7 @@ function freshnessLabel(iso: string, now: number): string {
 
 /** "1 punkts ieskaitīts"; nothing for 0 points or before the points are entered. */
 function byeNote(points: number | null | undefined): string | undefined {
-  return points != null && points > 0 ? `${pointsLabel(points)} ieskaitīts` : undefined;
-}
-
-function pointsLabel(value: number | null): string {
-  const shown = formatPoints(value);
-  if (value == null || !Number.isFinite(value)) return shown;
-  const whole = Math.floor(value + 1e-9);
-  const fraction = value - whole;
-  const half = Math.abs(fraction - 0.5) < 0.01 && whole === 0;
-  const one = Math.abs(fraction) < 0.01 && whole === 1;
-  return `${shown} ${half || one ? "punkts" : "punkti"}`;
+  return points != null && points > 0 ? `${pointsText(points)} ieskaitīts` : undefined;
 }
 
 function tidyTournamentName(name: string): string {
@@ -280,7 +271,11 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
 
   const refreshQuiet = useCallback(async () => {
     try {
-      setResult(await getDossier());
+      const next = await getDossier();
+      // Data already on screen beats an error answer (an empty store after a reset): keep it, marked old.
+      setResult((current) =>
+        current.ok && !next.ok ? { ...current, stale: true, warning: `${next.error} Rādu datus no ${formatStamp(current.dossier.fetchedAt)}.` } : next,
+      );
     } catch (error) {
       // The browser's own text ("Failed to fetch", "Load failed") is English and says nothing about the data.
       console.warn("Atjaunošana neizdevās", error);
@@ -753,7 +748,7 @@ function Overview({ dossier }: { dossier: Dossier }) {
     <section className="flex flex-wrap items-start gap-x-3 gap-y-2">
       <CopySummary dossier={dossier} />
       <details className="w-full">
-        <summary className="cursor-pointer text-sm text-muted">Kā darbojas paziņojumi</summary>
+        <summary className="cursor-pointer py-3 text-sm text-muted">Kā darbojas paziņojumi</summary>
         <p className="mt-1 max-w-xl text-sm text-muted">
           Zvaniņš galvenē ieslēdz paziņojumus. Telefons paziņos, tiklīdz chess-results publicēs nākamo pretinieku, arī ja lapa ir aizvērta. iPhone vispirms
           pievieno lapu sākuma ekrānam (Kopīgot → Pievienot sākuma ekrānam) un ieslēdz paziņojumus no turienes.
@@ -1062,7 +1057,7 @@ function NextGameBanner({
               <p className="mt-1 text-sm text-on-pine">
                 {historyLine(played)}
                 {next.opponentFed ? ` · ${next.opponentFed}` : ""}
-                {next.opponentPoints != null ? ` · pretiniekam šajā turnīrā ${pointsLabel(next.opponentPoints)}` : ""}
+                {next.opponentPoints != null ? ` · pretiniekam šajā turnīrā ${pointsText(next.opponentPoints)}` : ""}
               </p>
               {last ? (
                 <p className="mt-1 text-sm text-on-pine">
@@ -1072,7 +1067,7 @@ function NextGameBanner({
                 </p>
               ) : null}
               {next.glance ? <Glance glance={next.glance} /> : null}
-              <OppDay next={next} dossier={dossier} />
+              <OppDay next={next} dossier={dossier} meetings={played} />
             </>
           )}
           {placeLine(tournament) ? <p className="mt-1 text-sm text-on-pine">Valters: {placeLine(tournament)}</p> : null}
@@ -1100,6 +1095,7 @@ function LiveStatus({ tournament, alerts }: { tournament: Tournament; alerts: Al
   const waiting = tournament.awaitingPairing;
   // Without a published round count we cannot claim the tournament is over.
   const finished = tournament.roundsScheduled != null && played >= tournament.roundsScheduled;
+  const outlook = waiting ? colourOutlook(tournament) : null;
   return (
     <section className="card px-5 py-4">
       <p className="text-sm font-medium tracking-wide text-pine uppercase">
@@ -1115,8 +1111,14 @@ function LiveStatus({ tournament, alerts }: { tournament: Tournament; alerts: Al
       {last ? (
         <p className="mt-2 text-sm text-muted">
           {isBye(last.opponent)
-            ? `Pēdējā: ${last.round}. kārta, ${byeName(last.score).toLocaleLowerCase("lv")}${last.score != null ? ` (${pointsLabel(last.score)})` : ""}.`
+            ? `Pēdējā: ${last.round}. kārta, ${byeName(last.score).toLocaleLowerCase("lv")}${last.score != null ? ` (${pointsText(last.score)})` : ""}.`
             : `Pēdējā: ${last.round}. kārta${last.board > 0 ? `, ${last.board}. galds` : ""}, ${colorName(last.color).toLocaleLowerCase("lv")}, pret ${personName(last.opponent)}.`}
+        </p>
+      ) : null}
+      {waiting && outlook?.likely ? (
+        <p className="mt-1 text-sm">
+          Krāsas līdz šim: {outlook.white}× baltie, {outlook.black}× melnie. Nākamajā kārtā, visticamāk,{" "}
+          <span className="font-medium">{outlook.likely === "white" ? "baltie" : "melnie"}</span>.
         </p>
       ) : null}
       <div className="mt-2">
@@ -1175,7 +1177,7 @@ function StatsView({ dossier }: { dossier: Dossier }) {
   const recent = ordered.filter(isPlayed).slice(-10);
   const recentRate = scoreRate(recent);
   const streaks = streaksOf(ordered);
-  const best = bestTournament(scoped.tournaments);
+  const best = bestTournament(scoped.tournaments, scoped.today);
   const unplayed = unplayedCounts(scoped.tournaments);
   const summary = [
     tournamentCountLabel(totals.tournaments),
@@ -1191,35 +1193,7 @@ function StatsView({ dossier }: { dossier: Dossier }) {
     // minmax(0, 1fr): long nowrap names inside must truncate instead of widening the page.
     <div className="grid grid-cols-1 gap-4">
       <h2 className="sr-only">Statistika</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <fieldset className="min-w-0">
-          <legend className="mb-2 text-sm font-medium">Gads</legend>
-          <div className="flex flex-wrap gap-2">
-            <FilterChip pressed={year === "all"} onClick={() => setYear("all")}>
-              Visi
-            </FilterChip>
-            {years.map((item) => (
-              <FilterChip key={item} pressed={year === item} onClick={() => setYear(item)}>
-                {item}
-              </FilterChip>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="min-w-0">
-          <legend className="mb-2 text-sm font-medium">Temps</legend>
-          <div className="flex flex-wrap gap-2">
-            <FilterChip pressed={pace === "all"} onClick={() => setPace("all")}>
-              Visi
-            </FilterChip>
-            <FilterChip pressed={pace === "rapid"} onClick={() => setPace("rapid")}>
-              Rapids
-            </FilterChip>
-            <FilterChip pressed={pace === "other"} onClick={() => setPace("other")}>
-              Citi
-            </FilterChip>
-          </div>
-        </fieldset>
-      </div>
+      <ScopeFilters years={years} year={year} pace={pace} onYear={setYear} onPace={setPace} />
 
       {ordered.length === 0 ? (
         <Empty>Šajā atlasē vēl nav partiju ar rezultātu.</Empty>
@@ -1260,14 +1234,14 @@ function StatsView({ dossier }: { dossier: Dossier }) {
 
           <RoundChart tournaments={scoped.tournaments} />
           <ResultStrip rows={rows} />
-          <TournamentRows tournaments={scoped.tournaments} />
+          <TournamentRows tournaments={scoped.tournaments} today={scoped.today} />
           <div className="grid gap-3 lg:grid-cols-2">
             <ColorCard tournaments={scoped.tournaments} />
             <StrengthCard tournaments={scoped.tournaments} />
             <PhaseCard tournaments={scoped.tournaments} />
             <OpponentsCard opponents={scoped.opponents} />
           </div>
-          <ClassSteps tournaments={scoped.tournaments} />
+          <ClassSteps tournaments={scoped.tournaments} today={scoped.today} />
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <ClassCard dossier={dossier} />
             <FideCard dossier={dossier} />
@@ -1299,8 +1273,8 @@ function streakLabel(current: NonNullable<Streaks["current"]>): string {
 }
 
 /** Best place; ties go to the larger field, then the more recent tournament. */
-function bestTournament(tournaments: Tournament[]): Tournament | null {
-  const placed = tournaments.filter((tournament) => tournament.rank != null && tournament.rank > 0);
+function bestTournament(tournaments: Tournament[], today: string): Tournament | null {
+  const placed = tournaments.filter((tournament) => tournament.rank != null && tournament.rank > 0 && !isRunning(tournament, today));
   placed.sort(
     (a, b) =>
       (a.rank ?? 0) - (b.rank ?? 0) ||
@@ -1332,7 +1306,7 @@ function ResultStrip({ rows }: { rows: Array<{ tournament: Tournament; games: Ga
                     onClick={() => setPicked((current) => (current === id ? null : id))}
                     aria-pressed={picked === id}
                     aria-label={`${item.round}. kārta pret ${item.opponent}: ${mark.name}`}
-                    className={`grid size-8 place-items-center rounded-md text-xs font-medium tabular-nums ${mark.cls} ${picked === id ? "ring-2 ring-ink ring-offset-1" : ""}`}
+                    className={`grid size-11 place-items-center rounded-lg text-sm font-medium tabular-nums ${mark.cls} ${picked === id ? "ring-2 ring-ink ring-offset-1" : ""}`}
                   >
                     {mark.label}
                   </button>
@@ -1351,19 +1325,26 @@ function ResultStrip({ rows }: { rows: Array<{ tournament: Tournament; games: Ga
   );
 }
 
-function stripMark(game: Game): { label: string; name: string; cls: string } {
-  if (game.unplayed === "bye") return { label: formatPoints(game.score), name: "Brīva kārta", cls: "border border-line text-muted" };
-  if (game.unplayed === "forfeit")
-    return game.result === "win"
+type Mark = { label: string; name: string; cls: string };
+
+/** One look for a result everywhere (round strip, game rows, statistics): colour, sign and name. */
+function markOf(result: GameResult, unplayed?: Game["unplayed"], score?: number | null): Mark {
+  const outcome: GameResult = result === "unknown" && score != null ? (score >= 1 ? "win" : score > 0 ? "draw" : "loss") : result;
+  if (unplayed === "bye") return { label: score != null ? formatPoints(score) : "½", name: "Brīva kārta", cls: "border border-line text-muted" };
+  if (unplayed === "forfeit")
+    return outcome === "win"
       ? { label: "+", name: "Uzvara bez spēles", cls: "border border-pine text-pine" }
       : { label: "−", name: "Zaudējums bez spēles", cls: "border border-loss text-loss" };
-  if (game.result === "win") return { label: "1", name: "Uzvara", cls: "glass-sheen bg-pine text-white" };
-  if (game.result === "draw") return { label: "½", name: "Neizšķirts", cls: "glass-sheen bg-bg-deep text-ink" };
-  return { label: "0", name: "Zaudējums", cls: "glass-sheen bg-loss/15 text-loss" };
+  if (outcome === "win") return { label: "1", name: "Uzvara", cls: "glass-sheen bg-pine text-white" };
+  if (outcome === "draw") return { label: "½", name: "Neizšķirts", cls: "glass-sheen bg-bg-deep text-ink" };
+  if (outcome === "loss") return { label: "0", name: "Zaudējums", cls: "glass-sheen bg-loss/15 text-loss" };
+  return { label: "–", name: "Nav rezultāta", cls: "border border-dashed border-line text-muted" };
 }
 
+const stripMark = (game: Game): Mark => markOf(game.result, game.unplayed, game.score);
+
 /** One row per tournament: place among the field as a bar, points out of the maximum. */
-function TournamentRows({ tournaments }: { tournaments: Tournament[] }) {
+function TournamentRows({ tournaments, today }: { tournaments: Tournament[]; today: string }) {
   const rows = tournaments.filter((tournament) => tournament.points != null);
   if (rows.length === 0) return null;
   return (
@@ -1373,7 +1354,10 @@ function TournamentRows({ tournaments }: { tournaments: Tournament[] }) {
       <ol className="mt-3 grid grid-cols-1 gap-3">
         {rows.map((tournament) => {
           const cap = maxPoints(tournament);
-          const share = cap && tournament.points != null ? Math.round((tournament.points / cap.value) * 100) : null;
+          // Same rule as everywhere: a running tournament is out of the rounds played so far.
+          const soFar = roundsSoFar(tournament, today);
+          const running = isRunning(tournament, today);
+          const share = soFar > 0 && tournament.points != null ? Math.round((tournament.points / soFar) * 100) : null;
           const field = tournament.fieldSize ?? 0;
           const standing = tournament.rank && field > 1 ? 1 - (tournament.rank - 1) / (field - 1) : null;
           const sport = sportClass(tournament);
@@ -1384,7 +1368,7 @@ function TournamentRows({ tournaments }: { tournaments: Tournament[] }) {
                 <p className="shrink-0 text-sm tabular-nums">
                   {formatPoints(tournament.points)}
                   {cap ? `/${cap.value}` : ""}
-                  {share != null ? <span className="text-muted"> · {share}%</span> : null}
+                  {share != null ? <span className="text-muted"> · {share}%{running ? " līdz šim" : ""}</span> : null}
                 </p>
               </div>
               <div className="flex items-center gap-3">
@@ -1513,8 +1497,8 @@ function OpponentsCard({ opponents }: { opponents: Opponent[] }) {
   );
 }
 
-function ClassSteps({ tournaments }: { tournaments: Tournament[] }) {
-  const steps = classProgress(tournaments);
+function ClassSteps({ tournaments, today }: { tournaments: Tournament[]; today: string }) {
+  const steps = classProgress(tournaments, today);
   if (steps.length === 0) return null;
   return (
     <section className="card p-4">
@@ -1624,35 +1608,7 @@ function Board({ dossier, part }: { dossier: Dossier; part: "tournaments" | "opp
           />
         </label>
         {part === "tournaments" ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <fieldset className="min-w-0">
-              <legend className="mb-2 text-sm font-medium">Gads</legend>
-              <div className="flex flex-wrap gap-2">
-                <FilterChip pressed={year === "all"} onClick={() => setYear("all")}>
-                  Visi
-                </FilterChip>
-                {years.map((item) => (
-                  <FilterChip key={item} pressed={year === item} onClick={() => setYear(item)}>
-                    {item}
-                  </FilterChip>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset className="min-w-0">
-              <legend className="mb-2 text-sm font-medium">Temps</legend>
-              <div className="flex flex-wrap gap-2">
-                <FilterChip pressed={pace === "all"} onClick={() => setPace("all")}>
-                  Visi
-                </FilterChip>
-                <FilterChip pressed={pace === "rapid"} onClick={() => setPace("rapid")}>
-                  Rapids
-                </FilterChip>
-                <FilterChip pressed={pace === "other"} onClick={() => setPace("other")}>
-                  Citi
-                </FilterChip>
-              </div>
-            </fieldset>
-          </div>
+          <ScopeFilters years={years} year={year} pace={pace} onYear={setYear} onPace={setPace} />
         ) : (
           <div className="flex flex-wrap gap-2" role="group" aria-label="Kārtošana">
             <FilterChip pressed={opponentSort === "games"} onClick={() => setOpponentSort("games")}>
@@ -1759,7 +1715,8 @@ function TournamentCard({
 }) {
   const label = eventLabel(tournament, today);
   const sport = sportClass(tournament);
-  const medal = tournament.rank != null && tournament.rank >= 1 && tournament.rank <= 3;
+  // A trophy only for a final place: after round 1 a top place says little.
+  const medal = tournament.rank != null && tournament.rank >= 1 && tournament.rank <= 3 && !isRunning(tournament, today);
   const cap = maxPoints(tournament);
   const [opened, setOpened] = useState(startOpen);
   useEffect(() => {
@@ -1909,7 +1866,7 @@ function GameTable({ games, nextRound }: { games: Game[]; nextRound?: number }) 
             {upcoming ? (
               <span className="rounded-full bg-pine px-3 py-1 text-xs font-medium text-white">Nākamā</span>
             ) : (
-              <ResultMark result={game.result} unplayed={game.unplayed} labeled />
+              <ResultMark result={game.result} unplayed={game.unplayed} score={game.score} labeled />
             )}
           </li>
         );
@@ -1954,7 +1911,7 @@ function OpponentRow({
           {opponent.scored ? `${opponent.wins}–${opponent.draws}–${opponent.losses}` : "—"}
         </span>
         <span className="block text-sm text-muted tabular-nums">
-          {percent == null ? "bez spēles" : `${pointsLabel(opponent.score)} · ${percent}%`}
+          {percent == null ? "bez spēles" : `${pointsText(opponent.score)} · ${percent}%`}
         </span>
       </span>
     </button>
@@ -1994,7 +1951,7 @@ function Meetings({ opponent }: { opponent: Opponent }) {
                   </p>
                 ) : null}
               </div>
-              <ResultMark result={game.result} unplayed={game.unplayed} />
+              <ResultMark result={game.result} unplayed={game.unplayed} score={game.score} />
             </div>
           </li>
           ))
@@ -2023,26 +1980,14 @@ function ResultMark({
   result,
   labeled = false,
   unplayed,
+  score,
 }: {
   result: GameResult;
   labeled?: boolean;
   unplayed?: Game["unplayed"];
+  score?: number | null;
 }) {
-  const base = {
-    win: { label: "1", name: "Uzvara", cls: "glass-sheen bg-pine text-white" },
-    draw: { label: "½", name: "Neizšķirts", cls: "glass-sheen bg-bg-deep text-ink" },
-    loss: { label: "0", name: "Zaudējums", cls: "glass-sheen bg-loss/15 text-loss" },
-    unknown: { label: "–", name: "Nav rezultāta", cls: "border border-dashed border-line text-muted" },
-  }[result];
-  // Forfeits and byes keep their points but are drawn outlined: no game was played.
-  const view =
-    unplayed === "bye"
-      ? { ...base, name: "Brīva kārta", cls: "border border-line text-muted" }
-      : unplayed === "forfeit"
-        ? result === "win"
-          ? { label: "+", name: "Uzvara bez spēles", cls: "border border-pine text-pine" }
-          : { label: "−", name: "Zaudējums bez spēles", cls: "border border-loss text-loss" }
-        : base;
+  const view = markOf(result, unplayed, score);
   const mark = (
     <span
       title={view.name}
@@ -2153,6 +2098,37 @@ function Glance({ glance }: { glance: OpponentGlance }) {
   );
 }
 
+/** Year and pace filters, the same on Statistika and Turnīri. */
+function ScopeFilters({ years, year, pace, onYear, onPace }: { years: string[]; year: string; pace: PaceFilter; onYear: (year: string) => void; onPace: (pace: PaceFilter) => void }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <fieldset className="min-w-0">
+        <legend className="mb-2 text-sm font-medium">Gads</legend>
+        <div className="flex flex-wrap gap-2">
+          <FilterChip pressed={year === "all"} onClick={() => onYear("all")}>
+            Visi
+          </FilterChip>
+          {years.map((item) => (
+            <FilterChip key={item} pressed={year === item} onClick={() => onYear(item)}>
+              {item}
+            </FilterChip>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="min-w-0">
+        <legend className="mb-2 text-sm font-medium">Temps</legend>
+        <div className="flex flex-wrap gap-2">
+          {(["all", "rapid", "other"] as const).map((value) => (
+            <FilterChip key={value} pressed={pace === value} onClick={() => onPace(value)}>
+              {value === "all" ? "Visi" : value === "rapid" ? "Rapids" : "Citi"}
+            </FilterChip>
+          ))}
+        </div>
+      </fieldset>
+    </div>
+  );
+}
+
 function FilterChip({
   pressed,
   onClick,
@@ -2187,7 +2163,7 @@ function initials(name: string): string {
 function placeLine(tournament: Tournament): string {
   const bits: string[] = [];
   if (tournament.rank) bits.push(`${tournament.rank}. vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}`);
-  if (tournament.points != null) bits.push(pointsLabel(tournament.points));
+  if (tournament.points != null) bits.push(pointsText(tournament.points));
   if (!bits.length && tournament.location) bits.push(tournament.location);
   return bits.join(" · ");
 }
@@ -2223,20 +2199,13 @@ function RoundLine({ games, scheduled, nextRound }: { games: Game[]; scheduled: 
         {rounds.map((round) => {
           const game = byRound.get(round);
           const score = game?.score ?? null;
-          const mark =
-            score == null ? "" : game?.unplayed === "forfeit" ? (score >= 1 ? "+" : "−") : score >= 1 ? "1" : score > 0 ? "½" : "0";
-          const tone =
-            score != null && (game?.unplayed === "bye" || game?.unplayed === "forfeit")
-              ? "glass-btn text-ink"
-              : score != null
-              ? score >= 1
-                ? "glass-sheen bg-pine text-white"
-                : score > 0
-                  ? "glass-sheen bg-bg-deep text-ink"
-                  : "glass-sheen bg-loss/15 text-loss"
-              : round === nextRound
-                ? "glass-btn border-2 border-pine text-pine"
-                : "border border-dashed border-line text-muted";
+          const shown = game && score != null ? markOf(game.result, game.unplayed, score) : null;
+          const mark = shown?.label ?? "";
+          const tone = shown
+            ? shown.cls
+            : round === nextRound
+              ? "glass-btn border-2 border-pine text-pine"
+              : "border border-dashed border-line text-muted";
           const title = game ? `${round}. kārta: ${game.opponent}` : `${round}. kārta`;
           return (
             <li key={round} className="min-w-0 flex-1 sm:flex-none">
@@ -2244,7 +2213,7 @@ function RoundLine({ games, scheduled, nextRound }: { games: Game[]; scheduled: 
                 type="button"
                 disabled={!game}
                 onClick={() => game && flashTo(`g-${game.tournamentId}-${round}`)}
-                className={`grid h-12 w-full max-w-9 sm:w-9 grid-rows-2 place-items-center rounded-lg text-center tabular-nums transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] enabled:active:scale-90 ${tone}`}
+                className={`grid h-12 w-full max-w-11 sm:w-11 grid-rows-2 place-items-center rounded-lg text-center tabular-nums transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] enabled:active:scale-90 ${tone}`}
                 title={title}
               >
               {/* aria-label on a plain list item is not read out reliably; spell it out instead. */}
@@ -2269,7 +2238,7 @@ function summaryText(dossier: Dossier): string {
   const played = tournament.games.filter((game) => game.score != null).length;
   const when = tournament.endDate === dossier.today ? " šodien" : ` ${formatDate(tournament.endDate)}`;
   const lines = [
-    `${DISPLAY_NAME}${when}: ${pointsLabel(tournament.points)}${played ? ` no ${played} partijām` : ""}.`,
+    `${DISPLAY_NAME}${when}: ${pointsText(tournament.points)}${played ? ` no ${played} partijām` : ""}.`,
   ];
   if (tournament.rank) lines.push(`${tournament.rank}. vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}.`);
   const next = tournament.nextGame;

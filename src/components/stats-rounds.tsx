@@ -105,7 +105,7 @@ export function RoundChart({ tournaments }: { tournaments: Tournament[] }) {
         {detail}
       </p>
       <details className="mt-1">
-        <summary className="cursor-pointer text-sm text-muted">Skaitļi tabulā</summary>
+        <summary className="cursor-pointer py-3 text-sm text-muted">Skaitļi tabulā</summary>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[18rem] text-sm tabular-nums">
             <thead className="text-left text-muted">

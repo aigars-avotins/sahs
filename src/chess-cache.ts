@@ -41,8 +41,10 @@ export class ChessCache extends DurableObject {
     if (this.coordinator.busy) {
       // A refresh still running: the alarm finishes it even if this object is evicted first;
       // the shared guard still applies. Once it ends, the alarm is planned again from its result.
+      // Taken before the await: the refresh may end meanwhile, and then there is no result to wait for.
+      const done = this.coordinator.settled();
       await this.ctx.storage.setAlarm(Date.now() + 2 * MINUTE);
-      void this.coordinator.settled().then((done) => this.plan(done as LoadResult));
+      void done.then((outcome) => this.plan(outcome)).catch(() => undefined);
     } else {
       await this.plan(result);
     }

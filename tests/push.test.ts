@@ -127,7 +127,7 @@ test("only real push services, with well-formed keys, are accepted", () => {
   assert.equal(parseSubscription(null), null);
 });
 
-test("subscriptions: one key pair kept, a rate limit for new ones and a ceiling", async () => {
+test("subscriptions: one key pair kept, a rate limit for new ones and a ceiling that keeps the first phones", async () => {
   const sql = sqlite();
   let now = Date.UTC(2026, 11, 7, 10);
   const center = new PushCenter(sql, fetch, () => now);
@@ -145,10 +145,11 @@ test("subscriptions: one key pair kept, a rate limit for new ones and a ceiling"
     center.subscribe(sub(`https://fcm.googleapis.com/fcm/send/more-${index}`));
   }
   now += 3_600_000;
-  center.subscribe(sub("https://fcm.googleapis.com/fcm/send/latest"));
-  assert.equal(center.count(), MAX_SUBSCRIPTIONS, "past the ceiling the oldest goes");
-  center.unsubscribe("https://fcm.googleapis.com/fcm/send/latest");
-  assert.equal(center.count(), MAX_SUBSCRIPTIONS - 1);
+  assert.equal(center.subscribe(sub("https://fcm.googleapis.com/fcm/send/latest")), "busy", "full: a newcomer is refused");
+  assert.equal(center.count(), MAX_SUBSCRIPTIONS);
+  assert.equal(center.subscribe(sub("https://fcm.googleapis.com/fcm/send/0")), "ok", "the first phones are never pushed out");
+  center.unsubscribe("https://fcm.googleapis.com/fcm/send/0");
+  assert.equal(center.subscribe(sub("https://fcm.googleapis.com/fcm/send/latest")), "ok", "room again after one leaves");
 });
 
 const withPairing = (opponent: string | null) =>

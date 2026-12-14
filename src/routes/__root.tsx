@@ -2,6 +2,8 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import appCss from "../styles.css?url";
 
 const APP_NAME = "Valtera šaha statistika";
+const SITE = "https://saha.kalns.eu";
+const DESCRIPTION = "Valtera Avotiņa šaha turnīri, rezultāti un nākamā partija.";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -12,10 +14,17 @@ export const Route = createRootRoute({
       { name: "theme-color", content: "#1e4a38" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "Valters" },
-      {
-        name: "description",
-        content: "Valtera Avotiņa personīgais šaha asistents. Rezultāti no chess-results.com.",
-      },
+      { name: "description", content: DESCRIPTION },
+      // Link previews (WhatsApp, Messenger, iMessage): the same card look as the shared result image.
+      { property: "og:type", content: "website" },
+      { property: "og:url", content: SITE },
+      { property: "og:title", content: "Valters Avotiņš · šahs" },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:image", content: `${SITE}/og.png` },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { property: "og:locale", content: "lv_LV" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg?v=rook" },

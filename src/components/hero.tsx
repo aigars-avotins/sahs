@@ -15,7 +15,7 @@ export function Hero({ dossier }: { dossier: Dossier }) {
     .sort((a, b) => ((a.startDate || a.endDate) < (b.startDate || b.endDate) ? -1 : 1))[0];
   // When that tournament can give the next class, the goal is said in its own points.
   const norm = next ? normFor(next) : null;
-  const inNext = step && norm && norm.target === step.target && norm.remaining > 0 ? norm : null;
+  const inNext = step && norm && norm.target === step.target && norm.remaining > 0 && norm.possible ? norm : null;
   return (
     <section className="min-w-0" aria-labelledby="hero-title">
       <h2 id="hero-title" className="display-xl">

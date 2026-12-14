@@ -34,7 +34,8 @@
   --color-panel: #e1e9e5;
   --color-surface: #f8fbf9;
   --color-ink: #15211b;
-  --color-muted: #5f6f67;
+  /* 4.8:1 on the deep ground and the panel: small grey labels stay readable in a bright hall. */
+  --color-muted: #55645c;
   --color-line: #d2dcd7;
   --color-pine: #1e4a38;
   --color-pine-soft: #e7f2ec;

@@ -10,8 +10,8 @@ const game = (round: number, result: GameResult, extra: Partial<Game> = {}): Gam
 });
 const tournament = (id: string, date: string, games: Game[], extra: Partial<Tournament> = {}): Tournament => ({
   id, name: `Turnīrs ${id}`, url: "", playerUrl: "", startDate: date, endDate: date, rank: 5, rounds: null, fieldSize: 20, club: "", fed: "",
-  points: games.reduce((s, g) => s + (g.score ?? 0), 0), performance: null, startingRank: null, birthYear: "", location: "", timeControl: "",
-  organizer: "", lastUpdate: "", roundsScheduled: games.length, partial: false, awaitingPairing: false, nextGame: null, standings: null, games, ...extra,
+  points: games.reduce((s, g) => s + (g.score ?? 0), 0), birthYear: "", location: "", timeControl: "",
+  organizer: "", lastUpdate: "", roundsScheduled: games.length, partial: false, awaitingPairing: false, nextGame: null, games, ...extra,
 });
 
 test("streaks run across tournaments in date order and skip forfeits", () => {
@@ -44,7 +44,7 @@ test("halves, top boards, sports-class steps and unplayed counts", () => {
 });
 
 test("repeat opponents are merged by name", () => {
-  const op = (key: string, club: string, games: number): Opponent => ({ key, name: "Ozols, Pēteris", club, fed: "LAT", games, pending: 0, scored: games, wins: games, draws: 0, losses: 0, score: games, lastDate: "", lastTournament: "", lastLocation: "", lastResult: "win", meetings: [] });
+  const op = (key: string, club: string, games: number): Opponent => ({ key, name: "Ozols, Pēteris", club, fed: "LAT", games, pending: 0, scored: games, wins: games, draws: 0, losses: 0, score: games, lastDate: "", lastTournament: "", lastLocation: "", meetings: [] });
   const merged = repeatOpponents([op("a", "Rīga", 1), op("b", "Cēsis", 1)]);
   assert.equal(merged.length, 1); assert.equal(merged[0].games, 2); assert.equal(merged[0].club, "Rīga · Cēsis");
 });

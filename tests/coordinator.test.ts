@@ -61,11 +61,6 @@ test("first failure retries after one minute and retains the cause through resta
   const cached=await h.create().load(h.job);assert.equal(cached.ok,false);assert.match(!cached.ok ? cached.error : '',/500/);
   assert.equal(h.times.length,1);h.advance(60_001);const recovered=await h.create().load(h.job);assert.equal(recovered.ok,true);
 });
-test("legacy first-error guard is shortened, but an old long block is preserved",async()=>{
-  const h=harness();h.setState({version:2,entries:{},failures:1,nextRequestAt:Date.parse('2026-10-24T09:00:02Z'),nextAllowedAt:Date.parse('2026-10-24T09:15:00Z')});
-  await h.create().load(h.job);assert.equal(h.times.length,0);h.advance(60_001);await h.create().load(h.job);assert.equal(h.times.length,3);
-  const blocked=harness();blocked.setState({version:2,entries:{},failures:1,nextRequestAt:Date.parse('2026-10-24T09:00:02Z'),nextAllowedAt:Date.parse('2026-10-24T10:00:00Z')});blocked.advance(60_001);await blocked.create().load(blocked.job);assert.equal(blocked.times.length,0);
-});
 test("default fetch retains the Workers global receiver",async(context)=>{
   const original=globalThis.fetch;
   context.mock.method(globalThis,'fetch',function(this:unknown){
@@ -77,12 +72,6 @@ test("default fetch retains the Workers global receiver",async(context)=>{
     const result=await coordinator.load(async source=>{await source.request('https://chess-results.com/binding-check');return {ok:true,dossier:dossier(),stale:false,warning:null};});
     assert.equal(result.ok,true,!result.ok ? result.error : '');
   } finally {globalThis.fetch=original;}
-});
-test("a deployment repairs a cached local invocation error without discarding pages",async()=>{
-  const h=harness();h.setState({version:2,policy:1,entries:{keep:{at:0,value:'saved'}},failures:3,lastError:'Illegal invocation: function called with incorrect `this` reference.',nextRequestAt:0,nextAllowedAt:Date.parse('2026-10-24T10:00:00Z')});
-  const result=await h.create().load(h.job);assert.equal(result.ok,true);assert.equal(h.state()!.entries.keep.value,'saved');
-  const blocked=harness();blocked.setState({version:2,policy:1,entries:{},failures:3,lastError:'Illegal invocation: previous failure',retryAfterUntil:Date.parse('2026-10-24T10:00:00Z'),nextRequestAt:0,nextAllowedAt:Date.parse('2026-10-24T10:00:00Z')});
-  await blocked.create().load(blocked.job);assert.equal(blocked.times.length,0);
 });
 test("a slow refresh answers with the last good snapshot and still lands for the next visitor", async () => {
   const h = harness(); await h.create().load(h.job); h.advance(ACTIVE_TTL + 1);
@@ -133,7 +122,7 @@ test("a plain failure during a live tournament retries within two minutes; a ref
 test("pairing pages and markers of tournaments that are no longer running are dropped", async () => {
   const h = harness();
   const job = async (source: SourceContext): Promise<Success> => {
-    for (const key of ["round:1466293:5", "standings:1466293", "seen:1466293:5:30"]) await source.memo(key, HISTORY_TTL, async () => 1);
+    for (const key of ["round:1466293:5", "ranking:1466293", "seen:1466293:5:30"]) await source.memo(key, HISTORY_TTL, async () => 1);
     const result = await h.job(source);
     const id = result.dossier.tournaments[0].id;
     await source.memo(`round:${id}:7`, HISTORY_TTL, async () => 1);
@@ -156,16 +145,14 @@ test("a quick answer does not leave the wait timer running", async () => {
   assert.equal(aborted, true, "the timer is cancelled once the refresh has answered");
 });
 
-test("upcoming candidates' pages are kept for a day even when not shown; superseded keys go", async () => {
+test("upcoming candidates' pages are kept for a day even when not shown", async () => {
   const h = harness();
   const job = async (source: SourceContext): Promise<Success> => {
     await source.memo("meta:v2:999", HISTORY_TTL, async () => null);
-    await source.memo("meta:shown:1", HISTORY_TTL, async () => 1);
     return h.job(source);
   };
   await h.create().load(job);
   assert.ok("meta:v2:999" in h.state()!.entries, "a fresh unshown candidate stays cached");
-  assert.ok(!("meta:shown:1" in h.state()!.entries), "the old meta key is dropped");
   h.advance(25 * 60 * 60_000);
   await h.create().load(h.job);
   assert.ok(!("meta:v2:999" in h.state()!.entries), "after a day it goes");

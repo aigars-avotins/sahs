@@ -1,6 +1,7 @@
 import { SPORT_CLASS } from "./config";
 import { foldName, isPlayed } from "./parse";
 import { paceOf } from "./stats";
+import { isRunning, roundsSoFar } from "./progress";
 import type { Game, Opponent, Tournament } from "./types";
 
 /** Wins, draws and losses of games played over the board. */
@@ -280,7 +281,7 @@ export type ClassStep = {
 };
 
 /** Consecutive tournaments of the same sports class, oldest first. */
-export function classProgress(tournaments: Tournament[]): ClassStep[] {
+export function classProgress(tournaments: Tournament[], today: string): ClassStep[] {
   const steps: ClassStep[] = [];
   for (const tournament of [...tournaments].sort(byDate)) {
     if (tournament.points == null) continue;
@@ -293,8 +294,8 @@ export function classProgress(tournaments: Tournament[]): ClassStep[] {
     step.to = tournament.endDate || step.to;
     step.tournaments += 1;
     step.points += tournament.points;
-    step.rounds += tournament.roundsScheduled ?? tournament.games.filter((game) => game.score != null).length;
-    if (tournament.rank && (step.bestRank == null || tournament.rank < step.bestRank)) {
+    step.rounds += roundsSoFar(tournament, today);
+    if (tournament.rank && !isRunning(tournament, today) && (step.bestRank == null || tournament.rank < step.bestRank)) {
       step.bestRank = tournament.rank;
       step.bestField = tournament.fieldSize;
     }

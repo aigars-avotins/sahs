@@ -83,7 +83,7 @@ export function normFor(tournament: Tournament): NormResult | null {
     needed,
     firstPlace,
     met,
-    shortBy: remaining === 0 && !met ? Math.max(0, needed - points) : null,
+    shortBy: remaining === 0 && !met && enough ? Math.max(0, needed - points) : null,
     toGo,
     possible: enough && (toGo == null || toGo <= remaining),
   };
@@ -113,8 +113,28 @@ export function officialPlace(tournament: Tournament): number | null {
   return placing && placing.tied === 1 ? placing.from : null;
 }
 
-export function bestPlace(tournaments: Tournament[]): number | null {
-  const places = tournaments.map(officialPlace).filter((place): place is number => place != null);
+/** Every scheduled round has a result: nothing more to pair, even if the end date is today. */
+export function allRoundsDone(tournament: Tournament): boolean {
+  const scheduled = tournament.roundsScheduled;
+  if (scheduled == null || tournament.nextGame || tournament.awaitingPairing) return false;
+  return new Set(tournament.games.filter((game) => game.score != null).map((game) => game.round)).size >= scheduled;
+}
+
+/** Rounds still to come: its place and points are not final yet. */
+export function isRunning(tournament: Tournament, today: string): boolean {
+  if (allRoundsDone(tournament)) return false;
+  return Boolean(tournament.nextGame) || tournament.awaitingPairing || tournament.endDate >= today;
+}
+
+/** What the points are out of: a running tournament counts only the rounds with a result so far. */
+export function roundsSoFar(tournament: Tournament, today: string): number {
+  if (isRunning(tournament, today)) return new Set(tournament.games.filter((game) => game.score != null).map((game) => game.round)).size;
+  return tournament.roundsScheduled ?? tournament.games.length;
+}
+
+/** Best official place among finished tournaments: a place after round 1 is not a result yet. */
+export function bestPlace(tournaments: Tournament[], today: string): number | null {
+  const places = tournaments.filter((t) => !isRunning(t, today)).map(officialPlace).filter((place): place is number => place != null);
   return places.length ? Math.min(...places) : null;
 }
 
@@ -262,4 +282,41 @@ export function gameMinutes(timeControl: string): number | null {
   if (!Number.isFinite(base)) return null;
   const increment = Number(timeControl.match(/\+\s*(\d+)\s*(?:s|sek)/i)?.[1] ?? 0);
   return Math.round(2 * base + (2 * 40 * increment) / 60);
+}
+
+export type FideStep = { tournament: Tournament; games: number; points: number; total: number; estimate: number | null; change: number | null };
+
+/** The road so far, one rated tournament at a time: its rated games, the running total and the estimate after it. */
+export function fideSteps(tournaments: Tournament[], today: string): FideStep[] {
+  const rated = tournaments
+    .filter((t) => t.fideRated && t.games.some((game) => isPlayed(game) && (game.opponentRating ?? 0) > 0))
+    .sort((a, b) => ((a.endDate || a.startDate) < (b.endDate || b.startDate) ? -1 : 1));
+  return rated.map((tournament, index) => {
+    const own = tournament.games.filter((game) => isPlayed(game) && (game.opponentRating ?? 0) > 0);
+    const path = fidePath(rated.slice(0, index + 1), today);
+    return {
+      tournament,
+      games: own.length,
+      points: own.reduce((sum, game) => sum + (game.score ?? 0), 0),
+      total: path.counted.length,
+      estimate: path.estimate,
+      change: tournament.placing?.ratingChange ?? null,
+    };
+  });
+}
+
+export type ColourOutlook = { white: number; black: number; likely: "white" | "black" | null };
+
+/**
+ * Swiss pairings even out colours: more whites so far → black is likely next, and the other way
+ * round; with equal counts the colour usually alternates. A guess, said as one.
+ */
+export function colourOutlook(tournament: Tournament): ColourOutlook | null {
+  const games = [...tournament.games].filter((game) => game.color !== "unknown" && game.unplayed !== "bye").sort((a, b) => a.round - b.round);
+  if (!games.length) return null;
+  const white = games.filter((game) => game.color === "white").length;
+  const black = games.length - white;
+  const last = games.at(-1)!.color;
+  const likely = white > black ? "black" : black > white ? "white" : last === "white" ? "black" : "white";
+  return { white, black, likely };
 }

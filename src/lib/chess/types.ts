@@ -98,18 +98,6 @@ export type OpponentGlance = {
   }>;
 };
 
-export type StandingRow = {
-  rank: number;
-  name: string;
-  points: number | null;
-  club: string;
-};
-
-export type Standings = {
-  above: StandingRow | null;
-  below: StandingRow | null;
-};
-
 export type Tournament = {
   id: string;
   name: string;
@@ -123,8 +111,6 @@ export type Tournament = {
   club: string;
   fed: string;
   points: number | null;
-  performance: number | null;
-  startingRank: number | null;
   birthYear: string;
   location: string;
   timeControl: string;
@@ -134,7 +120,6 @@ export type Tournament = {
   partial: boolean;
   awaitingPairing: boolean;
   nextGame: NextGame | null;
-  standings: Standings | null;
   placing: Placing | null;
   schedule: ScheduleRow[];
   fideRated: boolean;
@@ -156,7 +141,6 @@ export type Opponent = {
   lastDate: string;
   lastTournament: string;
   lastLocation: string;
-  lastResult: GameResult;
   meetings: Game[];
 };
 

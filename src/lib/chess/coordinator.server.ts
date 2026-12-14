@@ -1,6 +1,7 @@
 import type { LoadResult } from "./types";
 import { formatStamp, rigaToday } from "./parse";
 import { isChessResultsUrl } from "./source-url";
+import { allRoundsDone } from "./progress";
 
 export const MINUTE = 60_000;
 /** Running tournament: player card and pairing page at most this often, so a new pairing appears quickly. */
@@ -25,7 +26,7 @@ export const LIVE_RETRY_MAX = 2 * MINUTE;
  * rebuilt on the next visit. The rebuild reuses cached source pages, so it costs no extra requests
  * for pages that are still fresh.
  */
-export const POLICY = 8;
+export const POLICY = 9;
 
 type Success = Extract<LoadResult, { ok: true }>;
 export type CacheState = {
@@ -82,15 +83,18 @@ function rigaHour(at: number): number {
  */
 export function refreshInterval(dossier: Dossier, now: number): number {
   const today = dossier.today;
-  const live = dossier.tournaments.filter((t) => isLive(t, today));
+  // A tournament whose last round has a result is finished, even on its end date.
+  const live = dossier.tournaments.filter((t) => isLive(t, today) && !allRoundsDone(t));
   if (live.length) {
     const hour = rigaHour(now);
     const night = hour >= 23 || hour < 7;
     const otherDay = live.every((t) => t.nextGame?.startsOn && t.nextGame.startsOn > today);
     return night || otherDay ? QUIET_TTL : ACTIVE_TTL;
   }
+  // A tournament not fully read yet (its page failed once) and not over: retry soon, not in an hour.
+  if (dossier.tournaments.some((t) => t.partial && t.endDate >= today)) return LIVE_RETRY_MAX;
   const since = daysBefore(today, FINISH_DAYS);
-  if (dossier.tournaments.some((t) => t.endDate && t.endDate < today && t.endDate >= since)) return FINISH_TTL;
+  if (dossier.tournaments.some((t) => t.endDate && t.endDate <= today && t.endDate >= since)) return FINISH_TTL;
   return SEARCH_TTL;
 }
 
@@ -124,9 +128,9 @@ export class SourceCoordinator {
     return this.waitOrSnapshot(this.pending, waitMs);
   }
 
-  /** Resolves when the running refresh (if any) has finished. */
-  settled(): Promise<unknown> {
-    return this.pending ?? Promise.resolve();
+  /** The running refresh's result; call only while `busy`. */
+  settled(): Promise<LoadResult> {
+    return this.pending ?? Promise.resolve({ ok: false, error: "Nav notiekošas atjaunošanas." });
   }
 
   /** True while a refresh is still running. */
@@ -150,24 +154,9 @@ export class SourceCoordinator {
   private async run(job: (context: SourceContext) => Promise<Success>): Promise<LoadResult> {
     const saved = await this.store.read();
     const state = saved?.version === 2 ? saved : emptyState();
-    // Repair cached local transport/allowlist errors after deployment while
-    // retaining all pages and any explicit upstream hold.
-    if ((state.lastError?.startsWith("Illegal invocation:") || state.lastError === "Avota novirzīšanas adrese nav atļauta.") && !state.retryAfterUntil) {
-      state.nextAllowedAt = this.now();
-      state.failures = 0;
-      delete state.lastError;
-    }
     if (state.policy !== POLICY) {
-      if (state.policy == null) {
-        // Shorten only our legacy first-error 15-minute guard. The old explicit
-        // 403/429 guards were at least an hour and must not be bypassed.
-        if (state.failures === 1 && state.nextAllowedAt <= state.nextRequestAt + 16 * MINUTE) {
-          state.nextAllowedAt = Math.min(state.nextAllowedAt, Math.max(this.now(), state.nextRequestAt - REQUEST_GAP + RETRY_BASE));
-        }
-      } else if (!state.retryAfterUntil) {
-        // The saved dossier was built by older code (dates, place counts, forfeits, pre-start places).
-        state.nextAllowedAt = this.now();
-      }
+      // The saved dossier was built by older code: rebuild now, unless the source asked us to wait.
+      if (!state.retryAfterUntil) state.nextAllowedAt = this.now();
       state.policy = POLICY;
       await this.store.write(state);
     }
@@ -233,18 +222,16 @@ export class SourceCoordinator {
       // Bound storage; keep source pages for tournaments still in the dossier.
       const ids = new Set([...result.dossier.tournaments, ...(result.dossier.upcoming ?? [])].map(t => t.id));
       for (const key of Object.keys(state.entries)) {
-        const id = key.match(/^(?:card|meta:shown|meta:open|meta:v2|meta|round|standings|ranking|final|sched|field|opp|oppday|seen|snrfix):(\d+)/)?.[1];
+        const id = key.match(/^(?:card|meta:v2|round|ranking|final|sched|field|oppday|seen|snrfix):(\d+)/)?.[1];
         // Pages of upcoming candidates that were not shown (another level, unreadable) are kept for a
         // day, so the same candidates are not asked for again on every refresh.
         if (id && !ids.has(id)) {
           if (!key.startsWith("meta:v2:") || this.now() - state.entries[key].at > META_TTL) delete state.entries[key];
         }
-        // Pairing pages, standings and pairing markers matter only while their tournament runs.
-        // Superseded keys: tournament pages are now kept as meta:v2, rankings as ranking/final.
-        else if (/^(?:meta:shown|standings|opp):/.test(key)) delete state.entries[key];
+        // Pairing pages, rankings and pairing markers matter only while their tournament runs.
         else if (/^(?:round|ranking|seen|oppday|snrfix):/.test(key) && !liveIds.has(key.split(":")[1])) delete state.entries[key];
         // Opponent lookups are not tied to a listed tournament; drop them once they would be refetched anyway.
-        else if (/^(?:glance|opp):/.test(key) && this.now() - state.entries[key].at > HISTORY_TTL) delete state.entries[key];
+        else if (key.startsWith("glance:") && this.now() - state.entries[key].at > HISTORY_TTL) delete state.entries[key];
       }
       await this.store.write(state);
       log({ ok: true, live: liveIds.size > 0, nextInSeconds: Math.round((state.nextAllowedAt - this.now()) / 1000) });

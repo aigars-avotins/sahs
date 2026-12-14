@@ -59,8 +59,8 @@ function tournament(name: string, scores: Array<number | null>, extra: Partial<T
   const games = scores.map((score, index) => game(index + 1, score));
   return {
     id: name, name, url: "", playerUrl: "", startDate: "2026-09-26", endDate: "2026-09-26", rank: 5, rounds: null, fieldSize: 37, club: "", fed: "LAT",
-    points: games.reduce((sum, row) => sum + (row.score ?? 0), 0), performance: null, startingRank: null, birthYear: "", location: "", timeControl: "",
-    organizer: "", lastUpdate: "", roundsScheduled: scores.length, partial: false, awaitingPairing: false, nextGame: null, standings: null, placing: null,
+    points: games.reduce((sum, row) => sum + (row.score ?? 0), 0), birthYear: "", location: "", timeControl: "",
+    organizer: "", lastUpdate: "", roundsScheduled: scores.length, partial: false, awaitingPairing: false, nextGame: null, placing: null,
     schedule: [], fideRated: false, games, ...extra,
   };
 }

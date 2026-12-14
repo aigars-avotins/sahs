@@ -1,4 +1,4 @@
-import { pairingBody, pairingKeys, pairingTitle } from "../chess/alerts";
+import { daySummaries, pairingBody, pairingKeys, pairingTitle, type Announcement } from "../chess/alerts";
 import type { SqlLike } from "../chess/sql-store";
 import type { Dossier } from "../chess/types";
 import { createVapidKeys, fromBase64Url, sendPush, type PushTarget, type VapidKeys } from "./webpush";
@@ -76,6 +76,9 @@ export class PushCenter {
     if (!target) return "invalid";
     const known = this.sql.exec("SELECT endpoint FROM push_subscription WHERE endpoint = ?", target.endpoint).toArray().length > 0;
     if (!known) {
+      // Full: refuse newcomers instead of dropping the oldest, so fake sign-ups cannot push out the
+      // family's phones. Dead ones leave the list at the next send (404/410).
+      if (this.count() >= MAX_SUBSCRIPTIONS) return "busy";
       const hour = Math.floor(this.now() / 3_600_000);
       const rate = this.meta<{ hour: number; count: number }>("rate");
       const count = rate?.hour === hour ? rate.count : 0;
@@ -89,8 +92,6 @@ export class PushCenter {
       target.auth,
       this.now(),
     );
-    // Bounded: past the limit the oldest go first.
-    this.sql.exec("DELETE FROM push_subscription WHERE endpoint NOT IN (SELECT endpoint FROM push_subscription ORDER BY created DESC LIMIT ?)", MAX_SUBSCRIPTIONS);
     return "ok";
   }
 
@@ -103,11 +104,15 @@ export class PushCenter {
   }
 
   /**
-   * Sends every pairing this object has not announced before. The first call after a deploy only
-   * remembers what is already published, so nobody gets an old pairing as news.
+   * Sends every pairing (and end-of-day summary) this object has not announced before. The first
+   * call after a deploy only remembers what is already published, so nobody gets old news.
    */
   async announce(dossier: Dossier): Promise<{ fresh: number; sent: number }> {
-    const current = pairingKeys(dossier);
+    const messages: Announcement[] = [
+      ...pairingKeys(dossier).map((key) => ({ key, title: pairingTitle(key), body: pairingBody(key) })),
+      ...daySummaries(dossier),
+    ];
+    const current = messages.map((message) => message.key);
     const known = this.meta<string[]>("announced");
     if (known == null) {
       this.setMeta("announced", current);
@@ -124,8 +129,9 @@ export class PushCenter {
     if (!targets.length) return { fresh: fresh.length, sent: 0 };
     const keys = await this.keys();
     let sent = 0;
-    for (const key of fresh) {
-      const payload = JSON.stringify({ title: pairingTitle(key), body: pairingBody(key), tag: PUSH_TAG });
+    for (const message of messages.filter((item) => fresh.includes(item.key))) {
+      // A summary keeps its own tag: it must not replace the pairing notification still on screen.
+      const payload = JSON.stringify({ title: message.title, body: message.body, tag: message.key.startsWith("day|") ? "valters-day" : PUSH_TAG });
       for (const target of targets) {
         const status = await sendPush(target, payload, keys, this.fetcher, this.now()).catch(() => 0);
         if (GONE.has(status)) this.unsubscribe(target.endpoint);

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { compactTournamentName, formatDate, formatPoints, isPlayed, shortTournamentName } from "@/lib/chess/parse";
-import { bestPlace, currentClass, nextClassStep, normFor } from "@/lib/chess/progress";
+import { bestPlace, currentClass, isRunning, nextClassStep, normFor, roundsSoFar } from "@/lib/chess/progress";
 import { sportClass } from "@/lib/chess/insights";
 import { scoreRate } from "@/lib/chess/stats";
 import type { Dossier, Tournament } from "@/lib/chess/types";
@@ -12,8 +12,6 @@ const MONTHS = ["janvāris", "februāris", "marts", "aprīlis", "maijs", "jūnij
 const WEEKDAYS = ["P", "O", "T", "C", "Pk", "S", "Sv"];
 const WEEKDAY_NAMES = ["Svētdiena", "Pirmdiena", "Otrdiena", "Trešdiena", "Ceturtdiena", "Piektdiena", "Sestdiena"];
 
-const iso = (year: number, month: number, day: number) =>
-  `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
 function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
@@ -59,7 +57,7 @@ export function NextCard({ dossier }: { dossier: Dossier }) {
   // The goal in this tournament's own points, when it can give the next class: the page's key number.
   const step = nextClassStep(currentClass(dossier.tournaments).label);
   const norm = next ? normFor(next) : null;
-  const goal = step && norm && norm.target === step.target && norm.remaining > 0 ? norm : null;
+  const goal = step && norm && norm.target === step.target && norm.remaining > 0 && norm.possible ? norm : null;
   return (
     <div className={"card grid items-center gap-4 p-4 sm:p-5 " + (day ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-1")}>
       {day ? (
@@ -162,14 +160,14 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
         </p>
         <div className="flex items-center gap-1">
           {shift !== 0 ? (
-            <button type="button" onClick={() => { setShift(0); setPicked(null); }} className="glass-btn mr-1 h-8 rounded-full px-3 text-sm font-medium text-pine">
+            <button type="button" onClick={() => { setShift(0); setPicked(null); }} className="glass-btn mr-1 h-11 rounded-full px-4 text-sm font-medium text-pine">
               Šodien
             </button>
           ) : null}
-          <button type="button" onClick={() => { setShift((v) => v - 1); setPicked(null); }} aria-label="Iepriekšējais mēnesis" className="glass-btn inline-flex size-10 items-center justify-center rounded-full">
+          <button type="button" onClick={() => { setShift((v) => v - 1); setPicked(null); }} aria-label="Iepriekšējais mēnesis" className="glass-btn inline-flex size-11 items-center justify-center rounded-full">
             <ChevronLeft className="size-5" aria-hidden />
           </button>
-          <button type="button" onClick={() => { setShift((v) => v + 1); setPicked(null); }} aria-label="Nākamais mēnesis" className="glass-btn inline-flex size-10 items-center justify-center rounded-full">
+          <button type="button" onClick={() => { setShift((v) => v + 1); setPicked(null); }} aria-label="Nākamais mēnesis" className="glass-btn inline-flex size-11 items-center justify-center rounded-full">
             <ChevronRight className="size-5" aria-hidden />
           </button>
         </div>
@@ -261,8 +259,9 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
               <li key={item.id}>
                 <button
                   type="button"
-                  onClick={() => setPicked(item.date)}
-                  className="flex w-full min-w-0 items-baseline gap-3 rounded-lg py-1.5 text-left text-sm"
+                  // The picked day shows under the calendar, which a phone keeps folded: open it.
+                  onClick={() => { setPicked(item.date); setGridOpen(true); }}
+                  className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg py-1.5 text-left text-sm"
                 >
                   <span className="w-7 shrink-0 text-right font-semibold tabular-nums">{Number(item.date.slice(8, 10))}.</span>
                   <span className={"min-w-0 flex-1 line-clamp-2 " + (item.entered ? "font-medium" : "text-muted")}>{compactTournamentName(item.name)}</span>
@@ -303,12 +302,12 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
   const rate = scoreRate(games);
   const wins = played.filter((g) => (g.score ?? 0) >= 1).length;
   const draws = played.filter((g) => g.score === 0.5).length;
-  const best = bestPlace(tournaments);
+  const best = bestPlace(tournaments, dossier.today);
   if (!played.length) return <p className="text-sm text-muted">Partiju ar rezultātu vēl nav.</p>;
   // A tournament still going on counts only the rounds with a result, not the ones still to come.
   const bars = tournaments.map((t) => {
-    const ongoing = Boolean(t.nextGame) || t.awaitingPairing || t.endDate >= dossier.today;
-    const rounds = ongoing ? t.games.filter((g) => g.score != null).length : (t.roundsScheduled ?? t.games.length);
+    const ongoing = isRunning(t, dossier.today);
+    const rounds = roundsSoFar(t, dossier.today);
     const share = rounds > 0 ? Math.round(((t.points ?? 0) / rounds) * 100) : 0;
     // Dark means the class norm was met, by its own rule (60% for IV, 75% above, or 1st place).
     const met = Boolean(normFor(t)?.met);
@@ -422,7 +421,7 @@ export function SeasonGlance({ dossier, onOpen }: { dossier: Dossier; onOpen: ()
   const played = games.filter(isPlayed);
   if (!played.length) return null;
   const rate = scoreRate(games);
-  const best = bestPlace(tournaments);
+  const best = bestPlace(tournaments, dossier.today);
   return (
     <button type="button" onClick={onOpen} className="card flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left">
       <span className="min-w-0 flex-1">
