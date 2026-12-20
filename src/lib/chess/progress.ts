@@ -123,6 +123,8 @@ export function allRoundsDone(tournament: Tournament): boolean {
 
 /** Rounds still to come: its place and points are not final yet. */
 export function isRunning(tournament: Tournament, today: string): boolean {
+  // Other boards of the last round still play: the place is not a result yet.
+  if (tournament.provisional) return true;
   if (allRoundsDone(tournament)) return false;
   return Boolean(tournament.nextGame) || tournament.awaitingPairing || tournament.endDate >= today;
 }

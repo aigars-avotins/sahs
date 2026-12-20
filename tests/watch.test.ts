@@ -197,3 +197,14 @@ test("calendar feed and Latvian counts", async () => {
   assert.equal((ics.match(/BEGIN:VEVENT/g) ?? []).length, 1);
   assert.deepEqual([1, 11, 21, 2].map((n) => plural(n, "partija", "partijas")), ["partija", "partijas", "partija", "partijas"]);
 });
+
+test("the last round counts as finished only when every board has a result", async () => {
+  const { roundFinished } = await import("../src/lib/chess/parse.ts");
+  const head = `<table class="CRs1"><tr class="CRng1b"><td>Bo.</td><td>No.</td><td></td><td>White</td><td>Rtg</td><td>Pts.</td><td>Result</td><td>Pts.</td><td></td><td>Black</td><td>Rtg</td><td>No.</td></tr>`;
+  const row = (result: string, black = "Bērziņš, Jānis") => `<tr class="CRg1"><td>1</td><td>3</td><td></td><td>Ozols, Kārlis</td><td>1500</td><td>4</td><td>${result}</td><td>4</td><td></td><td>${black}</td><td>1400</td><td>9</td></tr>`;
+  assert.equal(roundFinished(`${head}${row("1 - 0")}${row("½ - ½")}</table>`, 8), true);
+  assert.equal(roundFinished(`${head}${row("1 - 0")}${row("")}</table>`, 8), false);
+  // A bye row has no result and must not keep the round open.
+  assert.equal(roundFinished(`${head}${row("1 - 0")}${row("", "bye")}</table>`, 8), true);
+  assert.equal(roundFinished(`<p>nav</p>`, 8), null);
+});

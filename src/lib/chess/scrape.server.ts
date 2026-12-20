@@ -1,7 +1,7 @@
 import {
   buildDossier, countParticipants, decodeEntities, parsePlayerCard, parseRoundClock,
   parseRoundPairing, parseSearchResults, parseTournamentMeta,
-  isBye, parseRoundDate, parseFederationList, parsePlacing, parseSchedule, parseRoundNumber, pendingGameFromCard, rigaToday, type CardParse, type SearchHit, type TournamentMeta,
+  isBye, parseRoundDate, roundFinished, parseFederationList, parsePlacing, parseSchedule, parseRoundNumber, pendingGameFromCard, rigaToday, type CardParse, type SearchHit, type TournamentMeta,
 } from "./parse";
 import { CACHE_OBJECT, EXTRA_PLACE, EXTRA_TOURNAMENTS, PLAYER } from "./config";
 import { classOfName, sportClass } from "./insights";
@@ -203,7 +203,7 @@ export async function scrapeDossier(source: SourceContext): Promise<Extract<Load
   const hits = await searchPlayer(source);
   const today = rigaToday();
   const cards: Array<CardParse | null> = [], metas: Array<TournamentMeta | null> = [], nextGames: Array<NextGame | null> = [];
-  const placings: Array<Placing | null> = [], schedules: ScheduleRow[][] = [];
+  const placings: Array<Placing | null> = [], schedules: ScheduleRow[][] = [], provisionals: boolean[] = [];
   const preparedHits: SearchHit[] = [];
   // Serial source access, shared memo entries: historical pages are never fetched every refresh.
   for (const hit of hits) {
@@ -211,20 +211,20 @@ export async function scrapeDossier(source: SourceContext): Promise<Extract<Load
     try {
       const row = await tournamentData(source, hit, today, (value) => { active = value; });
       preparedHits.push(row.hit); cards.push(row.card); metas.push(row.meta); nextGames.push(row.next);
-      placings.push(row.placing); schedules.push(row.schedule);
+      placings.push(row.placing); schedules.push(row.schedule); provisionals.push(row.provisional);
     } catch (error) {
       // A refusal stops everything (the guard must see it), and so does a broken running tournament:
       // the last good snapshot is better than one without its games.
       if (isRefusal(error) || active) throw error;
       // One old tournament that disappeared or changed layout must not block the live ones.
       preparedHits.push(hit); cards.push(null); metas.push(null); nextGames.push(null);
-      placings.push(null); schedules.push([]);
+      placings.push(null); schedules.push([]); provisionals.push(false);
     }
   }
   const upcoming = await optional(upcomingFor(source, preparedHits, metas, placings, today), []);
   return {
     ok: true, stale: false, warning: null,
-    dossier: buildDossier({ hits: preparedHits, cards, metas, nextGames, placings, schedules, upcoming, fetchedAt: new Date().toISOString(), today, fideId: FIDE_ID }),
+    dossier: buildDossier({ hits: preparedHits, cards, metas, nextGames, placings, schedules, provisionals, upcoming, fetchedAt: new Date().toISOString(), today, fideId: FIDE_ID }),
   };
 }
 
@@ -283,6 +283,7 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
   }
   let next: NextGame | null = null;
   let placing: Placing | null = null;
+  let provisional = false;
   if (active) {
     next = pendingGameFromCard(card, hit.playerHref);
     const lastRound = Math.max(0, ...card.games.filter(g => g.score != null).map(g => g.round));
@@ -323,6 +324,18 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
       null,
     );
     placing = ranking?.placing ?? null;
+    // Valters's last game is over, but other boards may still play: until every board has a result
+    // the place on his card is not final (it once read 10. where the final list said 12.).
+    const scheduled = meta.roundsScheduled;
+    if (scheduled != null && lastRound >= scheduled) {
+      const doneKey = `roundend:${hit.id}:${scheduled}`;
+      const done = await optional(
+        source.memo(doneKey, source.peek(doneKey) === true ? HISTORY_TTL : PAIRED_TTL, async () =>
+          roundFinished((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=2&rd=${scheduled}&flag=30`)).html, scheduled) ?? true, { optional: true }),
+        true,
+      );
+      provisional = done === false;
+    }
   } else if (endDate && endDate < today && card.games.some((game) => game.score != null)) {
     // Final list: shared place and tiebreaks. Re-read hourly while late results may still come.
     placing = await optional(
@@ -337,7 +350,7 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
     ? await optional(source.memo(`sched:${hit.id}`, 60 * MINUTE, async () => parseSchedule((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=14`)).html), { keepStale: true }), [])
     : [];
   if (next) next = await withGlance(source, next, hit.id);
-  return { hit: { ...hit, endDate }, card, meta, next, placing, schedule };
+  return { hit: { ...hit, endDate }, card, meta, next, placing, schedule, provisional };
 }
 
 function daysAfter(day: string, days: number): string {

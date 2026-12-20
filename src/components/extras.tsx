@@ -522,7 +522,7 @@ function tournamentShare(tournament: Tournament): ShareSpec {
     big: formatPoints(tournament.points),
     bigLabel: `punkti no ${tournament.roundsScheduled ?? tournament.games.length}`,
     side: place,
-    sideLabel: `vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}`,
+    sideLabel: `vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}${tournament.provisional ? " · pagaidu" : ""}`,
     notes,
     file: `turnirs-${tournament.id}.png`,
   };

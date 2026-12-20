@@ -824,7 +824,7 @@ function CurrentView({
         </h2>
         <CalendarPanel dossier={dossier} />
       </section>
-      <section aria-label={live.length ? "Šodien" : "Valtera ceļš"} className="panel order-1 grid min-w-0 content-start gap-4 lg:col-start-1 lg:row-start-1">
+      <section aria-label={live.length ? "Šodien" : "Valtera ceļš"} className="panel order-1 grid min-w-0 grid-cols-1 content-start gap-4 lg:col-start-1 lg:row-start-1">
         {live.length === 0 ? <Hero dossier={dossier} /> : <h2 className="panel-title mb-0">Šodien</h2>}
         <NextGames dossier={dossier} alerts={alerts} onBannerVisible={onBannerVisible} />
         {/* On a tournament day the results so far belong next to the next game, not on another tab. */}
@@ -874,7 +874,7 @@ function CurrentView({
           <Overview dossier={dossier} alerts={alerts} />
         </div>
       </section>
-      <section aria-labelledby="panel-season" className="panel order-3 grid min-w-0 content-start gap-4 lg:col-start-1 lg:row-start-2 xl:col-start-3 xl:row-start-1">
+      <section aria-labelledby="panel-season" className="panel order-3 grid min-w-0 grid-cols-1 content-start gap-4 lg:col-start-1 lg:row-start-2 xl:col-start-3 xl:row-start-1">
         <h2 id="panel-season" className="panel-title mb-0">
           Sezona
         </h2>
@@ -1410,7 +1410,7 @@ function TournamentRows({ tournaments, today }: { tournaments: Tournament[]; tod
                   {standing != null ? <div className="h-full rounded-full bg-chart" style={{ width: `${Math.max(4, standing * 100)}%` }} /> : null}
                 </div>
                 <p className="w-24 shrink-0 text-right text-xs text-muted tabular-nums">
-                  {tournament.rank ? `${tournament.rank}. vieta${field ? ` no ${field}` : ""}` : "vieta nav zināma"}
+                  {tournament.rank ? `${tournament.rank}. vieta${field ? ` no ${field}` : ""}${tournament.provisional ? " (pagaidu, citi vēl spēlē)" : ""}` : "vieta nav zināma"}
                 </p>
               </div>
               <p className="text-xs text-muted tabular-nums">
@@ -2180,7 +2180,7 @@ function initials(name: string): string {
 
 function placeLine(tournament: Tournament): string {
   const bits: string[] = [];
-  if (tournament.rank) bits.push(`${tournament.rank}. vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}`);
+  if (tournament.rank) bits.push(`${tournament.rank}. vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}${tournament.provisional ? " (pagaidu)" : ""}`);
   if (tournament.points != null) bits.push(pointsText(tournament.points));
   if (!bits.length && tournament.location) bits.push(tournament.location);
   return bits.join(" · ");
@@ -2258,7 +2258,7 @@ function summaryText(dossier: Dossier): string {
   const lines = [
     `${DISPLAY_NAME}${when}: ${pointsText(tournament.points)}${played ? ` no ${played} partijām` : ""}.`,
   ];
-  if (tournament.rank) lines.push(`${tournament.rank}. vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}.`);
+  if (tournament.rank) lines.push(`${tournament.rank}. vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}${tournament.provisional ? " (pagaidu, citi vēl spēlē)" : ""}.`);
   const next = tournament.nextGame;
   if (next) {
     const played = meetings(dossier.tournaments, next.opponent);

@@ -25,6 +25,7 @@ export function shouldWatch(dossier: Dossier): boolean {
     (tournament) =>
       tournament.nextGame != null ||
       tournament.awaitingPairing ||
+      tournament.provisional ||
       (tournament.endDate === dossier.today && !allRoundsDone(tournament)),
   );
 }
@@ -149,7 +150,8 @@ export function roundResults(dossier: Dossier): Announcement[] {
       const day = dated.get(game.round);
       if ((day && day !== today) || isBye(game.opponent) || game.unplayed === "bye") return [];
       const line = resultLine(game);
-      const place = game.round === latest ? tournament.rank ?? tournament.placing?.rank ?? null : null;
+      // While other boards still play the place is not settled: the summary brings the final one.
+      const place = game.round === latest && !tournament.provisional ? tournament.rank ?? tournament.placing?.rank ?? null : null;
       const total = `Tagad ${formatPoints(running)} no ${game.round}${place ? ` · pašlaik ${place}. vieta` : ""}.`;
       return [{
         key: `res|${tournament.id}|${game.round}|${game.score}`,
@@ -185,7 +187,8 @@ export function daySummaries(dossier: Dossier): Announcement[] {
     const todays = tournament.schedule.filter((row) => row.date === today).map((row) => row.round);
     const finished = allRoundsDone(tournament);
     const dayDone = todays.length > 0 && todays.every((round) => scored.has(round)) && !tournament.nextGame?.startsOn?.startsWith(today);
-    if (!finished && !dayDone) return [];
+    // Wait for the other boards: the summary's place must be the final one.
+    if ((!finished && !dayDone) || tournament.provisional) return [];
     const rounds = tournament.roundsScheduled ?? scored.size;
     const place = tournament.rank ?? tournament.placing?.rank ?? null;
     const parts = [`${formatPoints(tournament.points ?? 0)} no ${finished ? rounds : scored.size}${finished ? "" : ` (${rounds} kārtas)`}`];

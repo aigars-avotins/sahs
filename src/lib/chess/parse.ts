@@ -538,6 +538,26 @@ function roundSection(html: string, round: number): string {
   return html.slice(start, end);
 }
 
+
+/**
+ * True when every board of the round has a result, false while a game is still on, null when the
+ * page has no pairing rows. Until then the places in the ranking are not final.
+ */
+export function roundFinished(html: string, round: number): boolean | null {
+  html = roundSection(html, round);
+  const at = pairingLayout(html);
+  let boards = 0;
+  for (const row of [...extractRows(html, "CRng"), ...extractRows(html, "CRg")]) {
+    const cells = splitCells(row);
+    if (cells.length <= Math.max(at.white, at.black, at.result)) continue;
+    const white = cellText(cells[at.white] ?? "");
+    const black = cellText(cells[at.black] ?? "");
+    if (white === "White" || !white || !black || isBye(white) || isBye(black) || cells.some((cell) => isBye(cellText(cell)))) continue;
+    boards += 1;
+    if (pairingIsPending(cellText(cells[at.result] ?? ""))) return false;
+  }
+  return boards ? true : null;
+}
 export function parseRoundPairing(
   html: string,
   snr: string,
@@ -906,6 +926,8 @@ export function buildDossier(input: {
   nextGames: Array<NextGame | null>;
   placings?: Array<Placing | null>;
   schedules?: Array<ScheduleRow[]>;
+  /** The last round is still being played on other boards: places are not final yet. */
+  provisionals?: boolean[];
   upcoming?: Upcoming[];
   fetchedAt: string;
   nextCheckAt?: string;
@@ -960,6 +982,7 @@ export function buildDossier(input: {
       nextGame,
       placing: input.placings?.[index] ?? null,
       schedule: input.schedules?.[index] ?? [],
+      provisional: Boolean(input.provisionals?.[index]),
       fideRated: Boolean(meta?.fideRated),
       games,
     };

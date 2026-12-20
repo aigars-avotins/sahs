@@ -17,6 +17,8 @@ export const META_TTL = 24 * 60 * MINUTE;
 export const REQUEST_GAP = 2_000;
 /** Running tournament at night (Riga 23:00–07:00) or between game days: nothing is paired then. */
 export const QUIET_TTL = 10 * MINUTE;
+/** After Valters's last game, while other boards still play. */
+export const PROVISIONAL_TTL = 3 * MINUTE;
 /** For a few days after a tournament ends, late final results are rechecked this often. */
 export const FINISH_TTL = 60 * MINUTE;
 /** Days after the end date during which FINISH_TTL applies. */
@@ -102,6 +104,8 @@ export function refreshInterval(dossier: Dossier, now: number): number {
     );
     return night || otherDay ? QUIET_TTL : ACTIVE_TTL;
   }
+  // Valters has finished but other boards still play: the final place follows within minutes.
+  if (dossier.tournaments.some((t) => t.provisional)) return PROVISIONAL_TTL;
   // A tournament not fully read yet (its page failed once) and not over: retry soon, not in an hour.
   if (dossier.tournaments.some((t) => t.partial && t.endDate >= today)) return LIVE_RETRY_MAX;
   const since = daysBefore(today, FINISH_DAYS);
@@ -244,14 +248,14 @@ export class SourceCoordinator {
       // Bound storage; keep source pages for tournaments still in the dossier.
       const ids = new Set([...result.dossier.tournaments, ...(result.dossier.upcoming ?? [])].map(t => t.id));
       for (const key of Object.keys(state.entries)) {
-        const id = key.match(/^(?:card|meta:v2|round|ranking|final|sched|field|oppday|seen|snrfix):(\d+)/)?.[1];
+        const id = key.match(/^(?:card|meta:v2|round|ranking|final|sched|field|oppday|seen|snrfix|roundend):(\d+)/)?.[1];
         // Pages of upcoming candidates that were not shown (another level, unreadable) are kept for a
         // day, so the same candidates are not asked for again on every refresh.
         if (id && !ids.has(id)) {
           if (!key.startsWith("meta:v2:") || this.now() - state.entries[key].at > META_TTL) delete state.entries[key];
         }
         // Pairing pages, rankings and pairing markers matter only while their tournament runs.
-        else if (/^(?:round|ranking|seen|oppday|snrfix):/.test(key) && !liveIds.has(key.split(":")[1])) delete state.entries[key];
+        else if (/^(?:round|ranking|seen|oppday|snrfix|roundend):/.test(key) && !liveIds.has(key.split(":")[1])) delete state.entries[key];
         // Failure markers matter only for their short wait.
         else if (key.startsWith("fail:") && this.now() - state.entries[key].at > RETRY_FAILED) delete state.entries[key];
         // Opponent lookups are not tied to a listed tournament; drop them once they would be refetched anyway.

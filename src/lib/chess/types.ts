@@ -122,6 +122,8 @@ export type Tournament = {
   nextGame: NextGame | null;
   placing: Placing | null;
   schedule: ScheduleRow[];
+  /** Valters's last game is over but other boards still play: the place is not final yet. */
+  provisional?: boolean;
   fideRated: boolean;
   games: Game[];
 };
