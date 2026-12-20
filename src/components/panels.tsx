@@ -315,7 +315,8 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
   });
   const picked = bars.find((bar) => bar.t.id === active) ?? bars.at(-1);
   return (
-    <div className="grid gap-3">
+    // minmax(0, 1fr) and min-w-0: nine date labels under the bars must not widen the panel.
+    <div className="grid grid-cols-1 gap-3 [&>*]:min-w-0">
       <div className="card px-5 py-4">
         <p className="text-sm text-muted">Punkti no iespējamajiem</p>
         <p className="mt-1 font-display text-5xl leading-none tabular-nums">{rate == null ? "—" : `${rate}%`}</p>

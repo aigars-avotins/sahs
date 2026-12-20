@@ -882,7 +882,7 @@ function CurrentView({
         <div className="lg:hidden">
           <SeasonGlance dossier={dossier} onOpen={onOpenStats} />
         </div>
-        <div className="hidden lg:block">
+        <div className="hidden min-w-0 lg:block">
           <SeasonNumbers dossier={dossier} />
         </div>
       </section>
