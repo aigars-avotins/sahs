@@ -389,12 +389,11 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
             })}
           </div>
         </div>
-        <div aria-hidden className="mt-1 flex gap-1.5 text-center text-[11px] text-muted tabular-nums">
-          {bars.map((bar) => (
-            <span key={bar.t.id} className={"min-w-0 flex-1 truncate" + (picked?.t.id === bar.t.id ? " font-semibold text-ink" : "")}>
-              {bar.t.endDate ? `${bar.t.endDate.slice(8, 10)}.${bar.t.endDate.slice(5, 7)}.` : ""}
-            </span>
-          ))}
+        {/* First and last date only: under nine narrow bars every date was cut to "11…". The picked
+            bar's date is in the line below. */}
+        <div aria-hidden className="mt-1 flex justify-between gap-2 text-[11px] text-muted tabular-nums">
+          <span>{bars[0]?.t.endDate ? formatDate(bars[0].t.endDate) : ""}</span>
+          {bars.length > 1 && bars.at(-1)?.t.endDate ? <span>{formatDate(bars.at(-1)!.t.endDate)}</span> : null}
         </div>
         {picked ? (
           <p className="mt-3 text-sm" aria-live="polite">

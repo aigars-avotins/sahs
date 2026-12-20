@@ -195,6 +195,13 @@ test("calendar feed and Latvian counts", async () => {
   assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
   assert.match(ics, /X-WR-CALNAME:Valtera šaha turnīri/);
   assert.equal((ics.match(/BEGIN:VEVENT/g) ?? []).length, 1);
+  const { fold, calendarRoute } = await import("../src/lib/calendar");
+  const long = "SUMMARY:LŠF 2026. gada finālturnīrs – C grupa (III sporta klases) – ļoti garš nosaukums ar garumzīmēm";
+  const folded = fold(long);
+  assert.ok(folded.split("\r\n").every((line) => new TextEncoder().encode(line).length <= 75), "no line over 75 bytes");
+  assert.equal(folded.replace(/\r\n /g, ""), long, "unfolding gives the line back");
+  const broken = { CHESS_CACHE: { idFromName: () => ({}) as DurableObjectId, get: () => ({ fetch: async () => { throw new Error("down"); } }) } };
+  assert.equal((await calendarRoute(new Request("https://saha.kalns.eu/calendar.ics"), broken))?.status, 503, "a failing cache answers 'later', not 500");
   assert.deepEqual([1, 11, 21, 2].map((n) => plural(n, "partija", "partijas")), ["partija", "partijas", "partija", "partijas"]);
 });
 

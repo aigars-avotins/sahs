@@ -8,6 +8,20 @@ export type CalendarRow = Pick<Upcoming, "id" | "name" | "startDate" | "endDate"
 
 const escape = (text: string) => text.replace(/([,;\\])/g, "\\$1").replace(/\r?\n/g, " ");
 const day = (iso: string) => iso.replace(/-/g, "");
+const bytes = new TextEncoder();
+
+/** RFC 5545: lines over 75 bytes go on as lines that start with a space (Latvian letters are 2 bytes). */
+export function fold(line: string): string {
+  if (bytes.encode(line).length <= 75) return line;
+  const parts: string[] = [];
+  let part = "", size = 0;
+  for (const char of line) {
+    const width = bytes.encode(char).length;
+    if (size + width > 75) { parts.push(part); part = " "; size = 1; }
+    part += char; size += width;
+  }
+  return [...parts, part].join("\r\n");
+}
 
 function event(row: CalendarRow, stamp: string): string[] {
   const next = new Date(`${row.endDate || row.startDate}T12:00:00Z`);
@@ -36,7 +50,7 @@ export function icsFile(rows: CalendarRow[], name?: string, now = new Date()): s
     ...(name ? [`X-WR-CALNAME:${escape(name)}`, "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"] : []),
     ...rows.flatMap((row) => event(row, stamp)),
     "END:VCALENDAR",
-  ].join("\r\n");
+  ].map(fold).join("\r\n");
 }
 
 /** An entered tournament in the shape a calendar entry needs. */
@@ -65,8 +79,14 @@ export async function calendarRoute(request: Request, env: CalendarEnv): Promise
   if (new URL(request.url).pathname !== "/calendar.ics") return null;
   const namespace = env?.CHESS_CACHE;
   if (!namespace || (request.method !== "GET" && request.method !== "HEAD")) return new Response("Nav pieejams.\n", { status: namespace ? 405 : 404 });
-  const result = (await (await namespace.get(namespace.idFromName(CACHE_OBJECT)).fetch("https://cache/")).json()) as LoadResult;
-  if (!result.ok) return new Response("Dati vēl nav pieejami.\n", { status: 503, headers: { "Retry-After": "600" } });
+  const later = () => new Response("Dati vēl nav pieejami.\n", { status: 503, headers: { "Retry-After": "600" } });
+  let result: LoadResult;
+  try {
+    result = (await (await namespace.get(namespace.idFromName(CACHE_OBJECT)).fetch("https://cache/")).json()) as LoadResult;
+  } catch {
+    return later();
+  }
+  if (!result.ok) return later();
   return new Response(request.method === "HEAD" ? null : calendarFeed(result.dossier), {
     headers: { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "public, max-age=1800", "Content-Disposition": 'inline; filename="valters.ics"' },
   });

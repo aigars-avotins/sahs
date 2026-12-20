@@ -324,14 +324,14 @@ async function tournamentData(source: SourceContext, found: SearchHit, today: st
       null,
     );
     placing = ranking?.placing ?? null;
-    // Valters's last game is over, but other boards may still play: until every board has a result
-    // the place on his card is not final (it once read 10. where the final list said 12.).
-    const scheduled = meta.roundsScheduled;
-    if (scheduled != null && lastRound >= scheduled) {
-      const doneKey = `roundend:${hit.id}:${scheduled}`;
+    // Valters's game is over, but other boards of that round may still play: until every board has
+    // a result the place on his card is not settled (it once read 10. where the final list said 12.).
+    // Once the next round is paired, chess-results has every result of this one.
+    if (lastRound > 0 && !(next && next.round > lastRound)) {
+      const doneKey = `roundend:${hit.id}:${lastRound}`;
       const done = await optional(
         source.memo(doneKey, source.peek(doneKey) === true ? HISTORY_TTL : PAIRED_TTL, async () =>
-          roundFinished((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=2&rd=${scheduled}&flag=30`)).html, scheduled) ?? true, { optional: true }),
+          roundFinished((await request(source, `https://chess-results.com/tnr${hit.id}.aspx?lan=1&art=2&rd=${lastRound}&flag=30`)).html, lastRound) ?? true, { optional: true }),
         true,
       );
       provisional = done === false;

@@ -259,4 +259,12 @@ test("new kinds of messages start quietly; a renewed subscription keeps the phon
   const later = structuredClone(d);
   later.tournaments.push({ ...structuredClone(t), id: "777", name: "Jauns turnīrs" });
   assert.deepEqual(await center.announce(later), { fresh: 1, sent: 1 }, "a really new entry is sent");
+  // The first morning note after a deploy that added it, with no morning message at deploy time.
+  const morning = structuredClone(later);
+  morning.tournaments = [{ ...structuredClone(t), id: "888", startDate: d.today, endDate: d.today, games: [], nextGame: null, schedule: [{ round: 1, date: d.today, time: "10:00" }] }];
+  sql.exec("UPDATE push_meta SET value = ? WHERE key = 'kinds'", JSON.stringify(["pairing", "result", "day", "entry"]));
+  assert.deepEqual(await center.announce(later), { fresh: 0, sent: 0 }, "no morning message at deploy time");
+  const before = sent.length;
+  const result = await center.announce(morning);
+  assert.ok(result.fresh >= 1 && sent.length > before, "the first morning note is sent, not kept back");
 });

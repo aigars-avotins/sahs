@@ -1,4 +1,4 @@
-import { announcements, toSend } from "../chess/alerts";
+import { ANNOUNCEMENT_KINDS, announcements, toSend } from "../chess/alerts";
 import type { SqlLike } from "../chess/sql-store";
 import type { Dossier } from "../chess/types";
 import { createVapidKeys, fromBase64Url, sendPush, type PushTarget, type VapidKeys } from "./webpush";
@@ -127,7 +127,9 @@ export class PushCenter {
     // (every entered tournament, say) is remembered, not announced as news.
     const seeded = this.meta<string[]>("kinds") ?? ["pairing", "result", "day"];
     const quiet = new Set(messages.filter((message) => !seeded.includes(message.kind)).map((message) => message.key));
-    if (quiet.size) this.setMeta("kinds", [...new Set([...seeded, ...messages.map((message) => message.kind)])]);
+    // Every kind this deploy knows is recorded now, also one with no message yet: otherwise its
+    // first real message (the first morning note, say) would be taken for an old one and kept back.
+    if (ANNOUNCEMENT_KINDS.some((kind) => !seeded.includes(kind))) this.setMeta("kinds", [...new Set([...seeded, ...ANNOUNCEMENT_KINDS])]);
     const fresh = current.filter((key) => !known.includes(key) && !quiet.has(key));
     if (quiet.size) this.setMeta("announced", [...known, ...[...quiet].filter((key) => !known.includes(key))].slice(-200));
     if (!fresh.length) return { fresh: 0, sent: 0 };

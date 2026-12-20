@@ -47,6 +47,12 @@
 }
 
 @layer base {
+  /* A one-column grid keeps to its parent's width. Otherwise its column grows to the widest line
+     inside (a long club name, nine dates under the bars) and the content runs past the panel. */
+  .grid:not([class*="grid-cols"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;

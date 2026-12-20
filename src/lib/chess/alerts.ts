@@ -34,7 +34,8 @@ export function shouldWatch(dossier: Dossier): boolean {
  * pairing: next opponent; result: one round's result; day: end of the day or of the tournament;
  * morning: a tournament day begins; entry: Valters is entered in a new tournament.
  */
-export type AnnouncementKind = "pairing" | "result" | "day" | "morning" | "entry";
+export const ANNOUNCEMENT_KINDS = ["pairing", "result", "day", "morning", "entry"] as const;
+export type AnnouncementKind = (typeof ANNOUNCEMENT_KINDS)[number];
 export type Announcement = { key: string; kind: AnnouncementKind; title: string; body: string; tag: string; tournamentId: string; round?: number; line?: string };
 
 /** The tags the phone groups by: a result never replaces the pairing still on screen. */
