@@ -194,6 +194,7 @@ test("calendar feed and Latvian counts", async () => {
   const ics = calendarFeed(withRounds(3, 7));
   assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
   assert.match(ics, /X-WR-CALNAME:Valtera šaha turnīri/);
+  assert.ok(ics.endsWith("END:VCALENDAR\r\n"), "every line ends with CRLF, the last one too");
   assert.equal((ics.match(/BEGIN:VEVENT/g) ?? []).length, 1);
   const { fold, calendarRoute } = await import("../src/lib/calendar");
   const long = "SUMMARY:LŠF 2026. gada finālturnīrs – C grupa (III sporta klases) – ļoti garš nosaukums ar garumzīmēm";

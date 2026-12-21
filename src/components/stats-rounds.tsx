@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { byRound, opponentsByHalf, phaseFinding } from "@/lib/chess/insights";
-import { formatPoints } from "@/lib/chess/parse";
+import { formatPoints, plural } from "@/lib/chess/parse";
 import type { Tournament } from "@/lib/chess/types";
 
 /* Statistika: the halves headline and results by round number. */
@@ -18,7 +18,7 @@ export function PhaseHeadline({ tournaments }: { tournaments: Tournament[] }) {
         {later ? "pirmajā" : "otrajā"}.
       </p>
       <p className="mt-1 text-sm text-muted">
-        Pirmajā pusē {finding.firstGames} partijas, otrajā {finding.secondGames}. Tik maz partiju, ka aina vēl var mainīties.
+        Pirmajā pusē {finding.firstGames} {plural(finding.firstGames, "partija", "partijas")}, otrajā {finding.secondGames}. Tik maz partiju, ka aina vēl var mainīties.
       </p>
     </div>
   );
@@ -53,7 +53,7 @@ export function RoundChart({ tournaments }: { tournaments: Tournament[] }) {
       "."
     : opponentNote(tournaments);
   return (
-    <section className="card p-4">
+    <section className="card p-4 sm:px-5">
       <h3 className="text-xl">Pa kārtām</h3>
       <p className="mt-1 text-sm text-muted">
         Punktu procents katrā kārtā: visu turnīru 1. kārtas kopā un tā tālāk, tikai nospēlētās partijas. Pieskaries stabiņam.

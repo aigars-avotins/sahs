@@ -193,7 +193,7 @@ function MonthCalendar({ dossier }: { dossier: Dossier }) {
                   const look = [
                     mark?.kind === "entered" ? "cal-entered font-semibold" : "",
                     today ? "cal-today font-semibold" : "",
-                    !today && mark?.kind !== "entered" && cell.out ? "text-muted/60" : "",
+                    !today && mark?.kind !== "entered" && cell.out ? "text-muted" : "",
                   ].join(" ");
                   const label = [today ? "šodien" : "", ...(mark?.names ?? [])].filter(Boolean).join(" · ");
                   const chosen = picked === cell.iso;

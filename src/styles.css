@@ -94,7 +94,7 @@ html[data-theme="dark"] {
   --color-line: #2a3c34;
   --color-pine-soft: #24382e;
   --color-brass: #d7efe4;
-  --color-loss: #e08a82;
+  --color-loss: #ee9f97;
   color-scheme: dark;
 }
 
@@ -336,10 +336,13 @@ html[data-theme="dark"] .cal-entered.cal-today {
   box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px #8fceb0;
   color: #0f1a15;
 }
-.panel-title {
-  font-size: 1.75rem;
-  line-height: 1.1;
-  margin-bottom: 1.1rem;
+/* In the components layer, so a utility on the element (mb-0 where the grid's gap is the space) wins. */
+@layer components {
+  .panel-title {
+    font-size: 1.75rem;
+    line-height: 1.1;
+    margin-bottom: 1.1rem;
+  }
 }
 
 

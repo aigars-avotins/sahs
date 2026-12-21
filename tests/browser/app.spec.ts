@@ -59,11 +59,18 @@ for (const width of [375, 768, 1440]) {
       await expect(page.getByRole("heading", { name: "Visas partijas" })).toBeVisible();
       await page.getByRole("button", { name: /1\. kārta pret Bērziņš, Jānis/ }).click();
       await expect(page.getByText(/1\. kārta: baltie pret Bērziņš, Jānis — uzvara/)).toBeVisible();
-      await page.getByRole("button", { name: "2026", exact: true }).click();
+      // One year and one pace in the data: filters without a choice are not shown.
+      await expect(page.getByRole("button", { name: "2026", exact: true })).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Turnīri", exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await expectNoWideElements(page);
       await page.screenshot({ path: `screenshots/${width}-${dark ? "dark" : "light"}-stats.png`, fullPage: true });
+      // Sections are in the address: a reload stays, Back returns to the previous section.
+      await expect(page).toHaveURL(/#statistika$/);
+      await page.reload();
+      await expect(page.getByRole("button", { name: "Statistika", exact: true })).toHaveAttribute("aria-current", "page");
+      await page.goBack();
+      await expect(page.getByRole("button", { name: "Pretinieki", exact: true })).toHaveAttribute("aria-current", "page");
       expect(errors).toEqual([]);
     });
   }
@@ -126,6 +133,7 @@ test("quiet day: hero sentence, official best place, panels in order, rules fold
     await page.screenshot({ path: "screenshots/375-quiet.png", fullPage: true });
     await page.getByRole("button", { name: "Tuvākie", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Tuvākie turnīri" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pēdējais turnīrs" })).toBeVisible();
     await expect(page.getByRole("heading", { name: /^Rīgas turnīrs/ }).first()).toBeVisible();
     await expectNoWideElements(page);
     await page.getByRole("button", { name: "Statistika", exact: true }).click();

@@ -27,7 +27,7 @@ import { sportClass } from "@/lib/chess/insights";
 import { PLAYER } from "@/lib/chess/config";
 import type { Dossier, Game, GameResult, NextGame, Tournament } from "@/lib/chess/types";
 
-const box = "min-w-0 card p-4";
+const box = "min-w-0 card p-4 sm:px-5";
 
 function roundWord(count: number): string {
   return plural(count, "kārtas", "kārtām");
@@ -164,7 +164,7 @@ export function ProgressLines({ dossier, onOpen }: { dossier: Dossier; onOpen: (
   ].filter((row): row is { label: string; text: string } => row != null);
   if (!rows.length) return null;
   return (
-    <div className="card grid divide-y divide-line px-4 py-1">
+    <div className="card grid divide-y divide-line px-4 py-1 sm:px-5">
       {rows.map((row) => (
         <button key={row.label} type="button" onClick={onOpen} className="flex w-full min-w-0 items-center gap-3 py-3 text-left">
           <span className="min-w-0 flex-1">
@@ -209,7 +209,7 @@ export function FideCard({ dossier }: { dossier: Dossier }) {
       <h3 className="text-xl">Ceļš uz pirmo FIDE reitingu (ātrais šahs)</h3>
       <div className="mt-2 flex items-center gap-1.5" aria-label={`${Math.min(counted, FIDE_MIN_GAMES)} no ${FIDE_MIN_GAMES} partijām`}>
         {Array.from({ length: FIDE_MIN_GAMES }, (_, index) => (
-          <span key={index} className={`h-2.5 flex-1 rounded-full ${index < counted ? "bg-pine" : "bg-line"}`} />
+          <span key={index} className={`h-2.5 flex-1 rounded-full ${index < counted ? "bg-chart" : "bg-line"}`} />
         ))}
       </div>
       <p className="mt-2 text-sm">
@@ -222,12 +222,12 @@ export function FideCard({ dossier }: { dossier: Dossier }) {
       </p>
       {path.disregarded.length ? (
         <p className="mt-1 text-sm text-muted">
-          Pirmajā reitinga turnīrā ({path.disregarded[0].tournament.name.replace(/[“”]/g, "").slice(0, 40)}…) pret reitingotiem bija 0 punktu
+          Pirmajā reitinga turnīrā ({compactTournamentName(path.disregarded[0].tournament.name)}) pret reitingotiem bija 0 punktu
           no {path.disregarded.length}: pēc FIDE noteikumiem tādu pirmo turnīru neņem vērā.
         </p>
       ) : null}
       <FideLog dossier={dossier} />
-      {rated ? <p className="mt-1 text-sm text-muted">Nākamie FIDE ātrā šaha reitinga turnīri: {rated} (sarakstā “Nākamie turnīri” sadaļā Tuvākie).</p> : null}
+      {rated ? <p className="mt-1 text-sm text-muted">Nākamie FIDE ātrā šaha reitinga turnīri: {rated} (sadaļā Tuvākie).</p> : null}
       <HowCounted>
         FIDE ātrā šaha noteikumi (2024): vismaz 5 partijas pret reitingotiem 26 mēnešu laikā; aprēķinam pieskaita divus 1800 pretiniekus ar
         neizšķirtu; publicē, ja reitings ir vismaz 1400. Aplēse ir orientējoša.
@@ -275,7 +275,7 @@ export function PlaceShare({ tournament }: { tournament: Tournament }) {
     <div className="mb-3 text-sm">
       <p>
         {shared
-          ? `${placeText(tournament) ?? `${placing.from}.–${placing.to}.`} vieta. Ar tikpat punktiem (${pointsText(placing.points)}) bija ${placing.tied} spēlētāji, ${placing.from}.–${placing.to}. vieta.`
+          ? `${placeText(tournament) ?? `${placing.from}.–${placing.to}.`} vieta. Ar tikpat punktiem (${pointsText(placing.points)}) bija ${placing.tied} ${plural(placing.tied, "spēlētājs", "spēlētāji")}, ${placing.from}.–${placing.to}. vieta.`
           : `${placing.from}. vieta ar ${pointsText(placing.points)}, neviens cits ar tikpat punktiem.`}
         {placing.ratingChange != null ? ` FIDE reitings ${placing.ratingChange > 0 ? "+" : ""}${placing.ratingChange.toLocaleString("lv")}.` : ""}
       </p>
@@ -367,7 +367,8 @@ function downloadIcs(row: CalendarRow) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-export function UpcomingList({ dossier }: { dossier: Dossier }) {
+/** `title` only where the list is one part of a page about something else. */
+export function UpcomingList({ dossier, title }: { dossier: Dossier; title?: string }) {
   // Entered and open tournaments in one list, nearest first.
   const items = [
     ...dossier.tournaments
@@ -375,70 +376,71 @@ export function UpcomingList({ dossier }: { dossier: Dossier }) {
       .map((tournament) => ({ date: tournament.startDate || tournament.endDate, tournament, row: null })),
     ...dossier.upcoming.map((row) => ({ date: row.startDate, tournament: null, row })),
   ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.tournament ? -1 : 1));
-  if (!items.length) return null;
+  if (!items.length && title) return null;
   return (
     <section id="nakamie" data-reveal className={`${box} scroll-mt-28`}>
-      <h3 className="text-xl">Nākamie turnīri</h3>
-      <p className="mt-1 text-sm text-muted">Valtera līmenim, tuvākie augšā.</p>
-      <p className="mt-2 text-sm">
+      {title ? <h3 className="text-xl">{title}</h3> : null}
+      <p className={"text-sm text-muted" + (title ? " mt-1" : "")}>
+        {items.length ? "Valtera līmenim, tuvākie augšā." : "Valtera līmeņa turnīri chess-results vēl nav publicēti. Te tie parādīsies paši."}
+      </p>
+      {items.length ? (
+        <ul className="mt-2 grid grid-cols-1 divide-y divide-line">
+          {items.map(({ tournament, row }) => {
+            const item = tournament ? enteredRow(tournament) : row!;
+            const rounds = tournament ? tournament.roundsScheduled : row!.rounds;
+            return (
+              <li key={item.id} className="py-4 text-sm">
+                <p className="flex flex-wrap items-center gap-2">
+                  {tournament ? (
+                    <span className="rounded-full bg-pine px-2 py-0.5 text-xs font-medium text-white">Pieteikts</span>
+                  ) : (
+                    <span className="rounded-full bg-bg-deep px-2 py-0.5 text-xs font-medium text-muted">Nav pieteikts</span>
+                  )}
+                  {(tournament ?? row!).fideRated ? <span className="rounded-full bg-pine-soft px-2 py-0.5 text-xs font-medium text-pine">FIDE reitings</span> : null}
+                </p>
+                <p className="mt-1.5 text-base leading-snug font-medium">{shortTournamentName(item.name)}</p>
+                <p className="mt-1 text-muted">
+                  <span className="tabular-nums">
+                    {formatDate(item.startDate)}
+                    {item.endDate && item.endDate !== item.startDate ? `–${formatDate(item.endDate)}` : ""}
+                  </span>
+                  {rounds ? ` · ${rounds} ${plural(rounds, "kārta", "kārtas")}` : ""}
+                  {item.location ? ` · ${item.location}` : ""}
+                </p>
+                {tournament ? <div className="mt-1"><NormLine tournament={tournament} /></div> : null}
+                <p className="mt-3 flex flex-wrap gap-2">
+                  <a className="glass-btn inline-flex h-11 items-center gap-2 rounded-full px-4 font-medium text-pine" href={chessResultsHref(item.url)} target="_blank" rel="noreferrer">
+                    chess-results <ExternalLink className="size-4" aria-hidden />
+                  </a>
+                  <button type="button" className="glass-btn inline-flex h-11 items-center gap-2 rounded-full px-4 font-medium text-pine" onClick={() => downloadIcs(item)}>
+                    <CalendarPlus className="size-4" aria-hidden /> Kalendārā
+                  </button>
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {/* Under the list: the tournaments are what the page is opened for. */}
+      <div className={"text-sm " + (items.length ? "border-t border-line pt-4" : "mt-4")}>
         <a href="webcal://saha.kalns.eu/calendar.ics" className="glass-btn inline-flex h-11 items-center gap-2 rounded-full px-4 font-medium text-pine">
           <CalendarPlus className="size-4" aria-hidden />
           Abonēt Valtera turnīrus kalendārā
         </a>
-        <span className="mt-1 block text-xs text-muted">Telefona vai Google kalendārs pats pievieno turnīrus, kuros Valters pieteikts.</span>
-      </p>
-      <ul className="mt-3 grid grid-cols-1 gap-3">
-        {items.map(({ tournament, row }) =>
-          tournament ? (
-            <li key={tournament.id} className="text-sm">
-              <span className="mr-2 rounded-full bg-pine px-2 py-0.5 text-xs font-medium text-white">Pieteikts</span>
-              <span className="font-medium">{shortTournamentName(tournament.name)}</span>
-              <span className="block text-muted">
-                <span className="tabular-nums">
-                  {formatDate(tournament.startDate || tournament.endDate)}
-                  {tournament.startDate && tournament.endDate !== tournament.startDate ? `–${formatDate(tournament.endDate)}` : ""}
-                </span>
-                {tournament.roundsScheduled ? ` · ${tournament.roundsScheduled} kārtas` : ""}
-              </span>
-              <span className="mt-2 flex flex-wrap gap-2">
-                <a className="glass-btn inline-flex h-11 items-center gap-1 rounded-full px-4 font-medium text-pine" href={chessResultsHref(tournament.playerUrl || tournament.url)} target="_blank" rel="noreferrer">
-                  chess-results <ExternalLink className="size-3.5" aria-hidden />
-                </a>
-                <button type="button" className="glass-btn inline-flex h-11 items-center gap-1 rounded-full px-4 font-medium text-pine" onClick={() => downloadIcs(enteredRow(tournament))}>
-                  <CalendarPlus className="size-4" aria-hidden /> Kalendārā
-                </button>
-              </span>
-            </li>
-          ) : row ? (
-            <li key={row.id} className="text-sm">
-              <span className="mr-2 rounded-full bg-bg-deep px-2 py-0.5 text-xs font-medium text-muted">Nav pieteikts</span>
-              {row.fideRated ? <span className="mr-2 rounded-full bg-pine-soft px-2 py-0.5 text-xs font-medium text-pine">FIDE reitings</span> : null}
-              <span className="font-medium">{shortTournamentName(row.name)}</span>
-              <span className="block text-muted">
-                <span className="tabular-nums">
-                  {formatDate(row.startDate)}
-                  {row.endDate && row.endDate !== row.startDate ? `–${formatDate(row.endDate)}` : ""}
-                </span>
-                {row.rounds ? ` · ${row.rounds} kārtas` : ""}
-                {row.location ? ` · ${row.location}` : ""}
-              </span>
-              <span className="mt-2 flex flex-wrap gap-2">
-                <a className="glass-btn inline-flex h-11 items-center gap-1 rounded-full px-4 font-medium text-pine" href={chessResultsHref(row.url)} target="_blank" rel="noreferrer">
-                  chess-results <ExternalLink className="size-3.5" aria-hidden />
-                </a>
-                <button type="button" className="glass-btn inline-flex h-11 items-center gap-1 rounded-full px-4 font-medium text-pine" onClick={() => downloadIcs(row)}>
-                  <CalendarPlus className="size-4" aria-hidden /> Kalendārā
-                </button>
-              </span>
-            </li>
-          ) : null,
-        )}
-      </ul>
+        <p className="mt-2 text-xs text-muted">Telefona kalendārs pats pievieno turnīrus, kuros Valters pieteikts. Google kalendārā: Iestatījumi → Pievienot kalendāru → No URL → saha.kalns.eu/calendar.ics</p>
+      </div>
     </section>
   );
 }
 
 /* ---------- 6. Series ---------- */
+
+/** Organisers write "I posms" and "3. posms" in one series; the table shows one way. */
+function stageNumber(name: string): string {
+  const stage = stageOf(name).toUpperCase();
+  const roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"].indexOf(stage) + 1;
+  return roman ? `${roman}.` : stage ? `${stage}.` : "—";
+}
 
 export function SeriesCard({ dossier }: { dossier: Dossier }) {
   const groups = seriesGroups(dossier.tournaments);
@@ -469,7 +471,7 @@ export function SeriesCard({ dossier }: { dossier: Dossier }) {
                   {group.stages.map((stage) => {
                     return (
                       <tr key={stage.id} className="border-t border-line">
-                        <td className="py-1 pr-3">{stageOf(stage.name) || "—"}</td>
+                        <td className="py-1 pr-3">{stageNumber(stage.name)}</td>
                         <td className="py-1 pr-3">{formatDate(stage.endDate)}</td>
                         <td className="py-1 pr-3">{sportClass(stage)?.replace(" sporta klase", " sp. kl.") ?? "—"}</td>
                         <td className="py-1 pr-3">
@@ -520,7 +522,7 @@ function tournamentShare(tournament: Tournament): ShareSpec {
     title: shortTournamentName(tournament.name),
     when: formatDate(tournament.endDate),
     big: formatPoints(tournament.points),
-    bigLabel: `punkti no ${tournament.roundsScheduled ?? tournament.games.length}`,
+    bigLabel: `${pointsText(tournament.points).split(" ")[1] ?? "punkti"} no ${tournament.roundsScheduled ?? tournament.games.length}`,
     side: place,
     sideLabel: `vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}${tournament.provisional ? " · pagaidu" : ""}`,
     notes,
@@ -537,6 +539,13 @@ async function shareImage(name: string, spec: ShareSpec): Promise<"shared" | "sa
   await document.fonts?.ready;
   const serif = getComputedStyle(document.documentElement).getPropertyValue("--font-display").trim() || "Georgia, serif";
   const sans = getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
+  // One line that must end inside the picture: a long one gets smaller letters.
+  const fitLine = (text: string, x: number, y: number, size: number, max: number) => {
+    let px = size;
+    do ctx.font = `400 ${px}px ${sans}`;
+    while (ctx.measureText(text).width > max && --px > 20);
+    ctx.fillText(text, x, y);
+  };
   ctx.fillStyle = "#1e4a38";
   ctx.fillRect(0, 0, 1080, 1350);
   // The page's chessboard photo under a deep green veil, so the white text stays readable.
@@ -595,22 +604,18 @@ async function shareImage(name: string, spec: ShareSpec): Promise<"shared" | "sa
   }
   if (y <= 560) ctx.fillText(line, 80, y);
   ctx.fillStyle = "#d3e8dd";
-  ctx.font = `400 38px ${sans}`;
-  ctx.fillText(spec.when, 80, y + 70);
+  fitLine(spec.when, 80, y + 70, 38, 920);
   ctx.fillStyle = "#ffffff";
   ctx.font = `600 200px ${serif}`;
   ctx.fillText(spec.big, 80, 860);
-  ctx.font = `400 48px ${sans}`;
-  ctx.fillText(spec.bigLabel, 80, 930);
+  fitLine(spec.bigLabel, 80, 930, 48, spec.side ? 480 : 920);
   if (spec.side) {
     ctx.font = `600 120px ${serif}`;
     ctx.fillText(spec.side, 600, 860);
-    ctx.font = `400 48px ${sans}`;
-    ctx.fillText(spec.sideLabel, 600, 930);
+    fitLine(spec.sideLabel, 600, 930, 48, 400);
   }
-  ctx.font = `400 40px ${sans}`;
   ctx.fillStyle = "#d3e8dd";
-  spec.notes.slice(0, 3).forEach((note, index) => ctx.fillText(note, 80, 1060 + index * 64));
+  spec.notes.slice(0, 3).forEach((note, index) => fitLine(note, 80, 1060 + index * 64, 40, 920));
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) return "failed";
   const file = new File([blob], spec.file, { type: "image/png" });
@@ -640,7 +645,7 @@ function ShareSpecButton({ name, spec, label }: { name: string; spec: () => Shar
   return (
     <button
       type="button"
-      className="glass-btn mt-4 mr-3 inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-pine"
+      className="glass-btn inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-pine"
       onClick={async () => {
         setState("…");
         const result = await shareImage(name, spec());
@@ -673,21 +678,23 @@ export function YearCard({ name, dossier }: { name: string; dossier: Dossier }) 
   const notes = [
     data.bestPlace ? `Labākā vieta: ${data.bestPlace}.` : "",
     data.rival ? `Biežākais pretinieks: ${personName(data.rival.name)} (${formatPoints(data.rival.points)} no ${data.rival.games})` : "",
-    data.ratedGames ? `${data.ratedGames} ātrā šaha partijas pret FIDE reitingotiem` : "",
+    data.ratedGames ? `${data.ratedGames} ātrā šaha ${plural(data.ratedGames, "partija", "partijas")} pret FIDE reitingotiem` : "",
   ].filter(Boolean);
   return (
     <section className={box}>
       <h3 className="text-xl">{data.year}. gads skaitļos</h3>
-      <p className="mt-1 font-display text-5xl leading-none text-pine tabular-nums">{data.percent}%</p>
-      <p className="mt-1 text-sm text-muted">no iespējamajiem punktiem{compare ? ` · ${compare}` : ""}</p>
-      <p className="mt-3 text-sm">{facts.join(" · ")}</p>
-      {notes.length ? (
-        <ul className="mt-2 grid gap-1 text-sm text-muted">
+      <div className="mt-2 mb-4 grid grid-cols-1 gap-x-10 gap-y-3 sm:grid-cols-[auto_minmax(0,1fr)]">
+        <div>
+          <p className="font-display text-5xl leading-none text-pine tabular-nums">{data.percent}%</p>
+          <p className="mt-1 text-sm text-muted">no iespējamajiem punktiem{compare ? ` · ${compare}` : ""}</p>
+        </div>
+        <ul className="grid content-start gap-1 text-sm text-muted">
+          <li className="text-ink">{facts.join(" · ")}</li>
           {notes.map((note) => (
             <li key={note}>{note}</li>
           ))}
         </ul>
-      ) : null}
+      </div>
       <ShareSpecButton
         name={name}
         label="Dalīties ar gadu"
@@ -698,7 +705,8 @@ export function YearCard({ name, dossier }: { name: string; dossier: Dossier }) 
           bigLabel: compare ? `punktu · ${compare}` : "no iespējamajiem punktiem",
           side: data.bestPlace ? `${data.bestPlace}.` : "",
           sideLabel: "labākā vieta",
-          notes,
+          // The best place already stands large beside the percentage.
+          notes: notes.filter((note) => !note.startsWith("Labākā vieta")),
           file: `gads-${data.year}.png`,
         })}
       />
@@ -746,7 +754,7 @@ export function OppDay({ next, dossier, meetings }: { next: NextGame; dossier: D
         <summary className="cursor-pointer py-3 font-medium text-white">Vairāk par pretinieku</summary>
         {games.length ? (
           <>
-            <p className="mt-1 text-white">Viņa partijas šajā turnīrā</p>
+            <p className="mt-1 text-white">Pretinieka partijas šajā turnīrā</p>
             <ul className="mt-1 grid gap-1">
               {games.map((game) => (
                 <li key={game.round} className="tabular-nums">
@@ -759,7 +767,7 @@ export function OppDay({ next, dossier, meetings }: { next: NextGame; dossier: D
         ) : null}
         {earlier.length ? (
           <>
-            <p className="mt-3 text-white">Valtera partijas pret viņu</p>
+            <p className="mt-3 text-white">Valtera un pretinieka partijas</p>
             <ul className="mt-1 grid gap-1">
               {earlier.map((game) => (
                 <li key={`${game.tournamentId}-${game.round}`} className="tabular-nums">

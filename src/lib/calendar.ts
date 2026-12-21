@@ -50,7 +50,7 @@ export function icsFile(rows: CalendarRow[], name?: string, now = new Date()): s
     ...(name ? [`X-WR-CALNAME:${escape(name)}`, "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"] : []),
     ...rows.flatMap((row) => event(row, stamp)),
     "END:VCALENDAR",
-  ].map(fold).join("\r\n");
+  ].map((line) => `${fold(line)}\r\n`).join("");
 }
 
 /** An entered tournament in the shape a calendar entry needs. */

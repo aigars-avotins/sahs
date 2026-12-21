@@ -17,6 +17,7 @@ import {
   Copy,
   Trophy,
   Users,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { Rook } from "@/components/rook";
@@ -137,13 +138,13 @@ function statusClass(label: string | null): string {
   return "bg-bg-deep text-muted";
 }
 
+/** "Notiek" or "Gaidāms". A finished tournament has a date and a place; a label on every card would say nothing. */
 function eventLabel(tournament: Tournament, today: string): string | null {
   if (tournament.nextGame || tournament.awaitingPairing) return "Notiek";
   if (!tournament.endDate) return null;
   const status = dayStatus(tournament.endDate, today, tournament.startDate) as string;
   if (status === "today" || status === "live") return "Notiek";
   if (status === "upcoming") return "Gaidāms";
-  if (status === "past") return "Noslēdzies";
   return null;
 }
 
@@ -157,17 +158,39 @@ function maxPoints(tournament: Tournament): { value: number; playedOnly: boolean
 
 type PageTab = "now" | "near" | "all" | "opponents" | "stats";
 
-const PAGE_TABS: { id: PageTab; label: string; icon: LucideIcon }[] = [
-  { id: "now", label: "Aktuālais", icon: Clock },
-  { id: "near", label: "Tuvākie", icon: Flag },
-  { id: "all", label: "Turnīri", icon: Trophy },
-  { id: "opponents", label: "Pretinieki", icon: Users },
-  { id: "stats", label: "Statistika", icon: BarChart3 },
+const PAGE_TABS: { id: PageTab; label: string; icon: LucideIcon; hash: string }[] = [
+  { id: "now", label: "Aktuālais", icon: Clock, hash: "" },
+  { id: "near", label: "Tuvākie", icon: Flag, hash: "#tuvakie" },
+  { id: "all", label: "Turnīri", icon: Trophy, hash: "#turniri" },
+  { id: "opponents", label: "Pretinieki", icon: Users, hash: "#pretinieki" },
+  { id: "stats", label: "Statistika", icon: BarChart3, hash: "#statistika" },
 ];
+
+/**
+ * The open section, kept in the address (#statistika): Back returns to the previous section instead
+ * of leaving the page, a reload stays where it was, and a section can be sent as a link.
+ */
+function usePageTab(): [PageTab, (tab: PageTab) => void] {
+  const [tab, setTab] = useState<PageTab>("now");
+  useEffect(() => {
+    const read = () => setTab(PAGE_TABS.find((item) => item.hash === window.location.hash)?.id ?? "now");
+    read();
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  }, []);
+  const open = useCallback((next: PageTab) => {
+    const hash = PAGE_TABS.find((item) => item.id === next)?.hash ?? "";
+    // The browser's own pushState: the router wraps history.pushState and would load the data again.
+    if (hash !== window.location.hash) History.prototype.pushState.call(window.history, window.history.state, "", hash || "/");
+    setTab(next);
+  }, []);
+  return [tab, open];
+}
 
 type AlertState = {
   enabled: boolean;
   note: string;
+  clearNote: () => void;
   toggle: () => void;
   /** This phone wants only the next opponent, not results and day summaries. */
   onlyPairings: boolean;
@@ -267,7 +290,7 @@ function usePairingAlerts(dossier: Dossier | null, refreshQuiet: () => Promise<v
     if (await enablePush()) setNote("Ieslēgts. Telefons paziņos par nākamo pretinieku, katras kārtas rezultātu un dienas kopsavilkumu arī tad, ja lapa ir aizvērta. Ko paziņot, var mainīt sadaļā “Kā darbojas paziņojumi”.");
   }
 
-  return { enabled, note, toggle, onlyPairings, setOnlyPairings };
+  return { enabled, note, clearNote: () => setNote(""), toggle, onlyPairings, setOnlyPairings };
 }
 
 export function ValtersPending() {
@@ -322,7 +345,7 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
   useCatchUp(result.ok ? result.dossier : null, refreshQuiet);
   const mainRef = useRef<HTMLElement>(null);
   useReveals(mainRef);
-  const [tab, setTab] = useState<PageTab>("now");
+  const [tab, setTab] = usePageTab();
   // Assume the next-game card is on screen at load; its observer corrects this right away.
   const [bannerInView, setBannerInView] = useState(true);
   if (!result.ok) {
@@ -360,9 +383,14 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
       />
       <main ref={mainRef} className="mx-auto max-w-[1400px] px-3 py-4 sm:px-6">
         {alerts.note ? (
-          <p role="status" className="mb-4 rounded-xl bg-surface px-4 py-3 text-sm text-muted">
-            {alerts.note}
-          </p>
+          <div className="mb-4 flex items-center gap-2 rounded-2xl bg-surface py-1 pr-1 pl-4 text-sm text-muted">
+            <p role="status" className="min-w-0 flex-1 py-2">
+              {alerts.note}
+            </p>
+            <button type="button" onClick={alerts.clearNote} aria-label="Aizvērt" className="grid size-11 shrink-0 place-items-center rounded-full">
+              <X className="size-4" aria-hidden />
+            </button>
+          </div>
         ) : null}
         {offline || result.warning ? (
           <p role="status" className="mb-4 flex items-start gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-brass">
@@ -383,6 +411,11 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
             onOpenNear={() => {
               setTab("near");
               window.scrollTo({ top: 0 });
+              // The line that was tapped is about the latest result; on a phone it is under the list.
+              window.setTimeout(() => {
+                const card = document.getElementById("pedejais");
+                if (card && card.getBoundingClientRect().top > window.innerHeight * 0.5) card.scrollIntoView({ block: "start" });
+              }, 50);
             }}
             onOpenStats={() => {
               setTab("stats");
@@ -400,7 +433,7 @@ export function ValtersApp({ initial }: { initial: LoadResult }) {
           </div>
         ) : null}
       </main>
-      <footer className="mx-auto max-w-[1400px] px-4 pt-4 pb-10 text-sm text-muted sm:px-6">
+      <footer className="mx-auto max-w-[1400px] px-4 pt-4 pb-4 text-sm text-muted md:pb-10 sm:px-6">
         Turnīra laikā lapa atjaunojas pati. Atjaunots {formatStamp(result.dossier.fetchedAt)}.
         <span className="mt-3 flex items-center gap-2 sm:hidden">
           <ThemeToggle /> Tēma
@@ -448,7 +481,8 @@ function useOffline(): boolean {
 /**
  * Data older than the server's own interval means this copy is behind: the page came from the
  * offline copy, sat in a background tab, or arrived while the server was still refreshing.
- * Ask once on load, on return to the tab and when the connection comes back; never on a timer.
+ * Asks shortly after load, on return to the tab and when the connection comes back. The server may
+ * need a minute to read the source, so a few later looks follow until the data is new; then none.
  */
 function useCatchUp(dossier: Dossier | null, refreshQuiet: () => Promise<void>) {
   const fetchedAt = dossier?.fetchedAt;
@@ -460,11 +494,11 @@ function useCatchUp(dossier: Dossier | null, refreshQuiet: () => Promise<void>) 
       if (document.visibilityState !== "visible" || navigator.onLine === false) return;
       if (Date.now() - Date.parse(fetchedAt) > limit) void refreshQuiet();
     };
-    const first = window.setTimeout(check, 3_000);
+    const looks = [3_000, 20_000, 60_000, 120_000].map((ms) => window.setTimeout(check, ms));
     document.addEventListener("visibilitychange", check);
     window.addEventListener("online", check);
     return () => {
-      window.clearTimeout(first);
+      looks.forEach((id) => window.clearTimeout(id));
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("online", check);
     };
@@ -524,8 +558,8 @@ function TopBar({
         >
           <button
             type="button"
-            onClick={() => window.location.reload()}
-            aria-label="Pārlādēt un atvērt aktuālo turnīru"
+            onClick={() => window.location.assign("/")}
+            aria-label="Pārlādēt un atvērt Aktuālo"
             className={
               "inline-flex shrink-0 items-center justify-center self-center rounded-xl bg-pine md:hidden " +
               (compact ? "size-10" : "row-span-2 size-11 sm:size-14")
@@ -535,7 +569,8 @@ function TopBar({
           </button>
           <h1
             className={
-              "min-w-0 truncate leading-none " + (compact ? "self-center text-xl" : "self-start text-2xl sm:text-3xl")
+              // Not leading-none: truncate cuts what is outside the line, and the ņ in the name reaches below it.
+              "min-w-0 truncate leading-[1.3] " + (compact ? "self-center text-xl" : "-mt-1 self-start text-2xl sm:text-3xl")
             }
           >
             {DISPLAY_NAME}
@@ -568,7 +603,7 @@ function TopBar({
           </div>
           {compact ? null : (
             <>
-              <p className="min-w-0 self-end truncate text-[13px] leading-none text-muted sm:text-sm">
+              <p className="min-w-0 self-end truncate text-[13px] leading-[1.3] text-muted sm:text-sm">
                 {/* On a phone the club alone fits; the FIDE ID is on wider screens. */}
                 <span className={dossier.player.club ? "hidden sm:inline" : ""}>
                   FIDE {dossier.player.fideId}
@@ -709,8 +744,8 @@ function SideNav({ tab, onTab }: { tab: PageTab; onTab: (tab: PageTab) => void }
     >
       <button
         type="button"
-        onClick={() => window.location.reload()}
-        aria-label="Pārlādēt lapu"
+        onClick={() => window.location.assign("/")}
+        aria-label="Pārlādēt un atvērt Aktuālo"
         className="hidden size-16 items-center justify-center self-center rounded-[18px] bg-pine md:mb-3 md:inline-flex"
       >
         <Rook tone="white" className="size-11" />
@@ -848,7 +883,7 @@ function CurrentView({
           </div>
         ) : null}
         {latest ? (
-          <button type="button" onClick={onOpenNear} className="card flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left">
+          <button type="button" onClick={onOpenNear} className="card flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left sm:px-5">
             <span className="min-w-0 flex-1">
               <span className="block text-sm whitespace-nowrap text-muted">Pēdējais turnīrs · {formatDate(latest.endDate)}</span>
               <span className="line-clamp-2 font-medium">{compactTournamentName(latest.name)}</span>
@@ -928,33 +963,36 @@ function NextGames({
 }
 
 /**
- * Tuvākie: the tournament going on now (all of them, if more than one), otherwise the nearest one
- * he is entered in and the latest with results, as full cards.
+ * Tuvākie: the tournament going on now (all of them, if more than one) and what comes after it.
+ * Between tournaments what is ahead comes first, and the latest result beside it (under it on a phone).
  */
 function NearView({ dossier }: { dossier: Dossier }) {
   const live = liveTournaments(dossier);
-  const shown = live.length > 0 ? live : quietTournaments(dossier);
+  const card = (tournament: Tournament) => (
+    <TournamentCard key={tournament.id} dossier={dossier} tournament={tournament} games={tournament.games} today={dossier.today} startOpen featured />
+  );
+  if (live.length > 0) {
+    return (
+      <div className="grid grid-cols-1 gap-4">
+        <h2 className="panel-title mb-0">Notiekošais turnīrs</h2>
+        <div className={"grid grid-cols-1 items-start gap-4 " + (live.length > 1 ? "xl:grid-cols-2" : "max-w-4xl")}>{live.map(card)}</div>
+        <UpcomingList dossier={dossier} title="Nākamie turnīri" />
+      </div>
+    );
+  }
+  const latest = quietTournaments(dossier).find((tournament) => tournament.points != null);
   return (
-    <div className="grid grid-cols-1 gap-4">
-      <h2 className="panel-title mb-0">{live.length > 0 ? "Notiekošais turnīrs" : "Tuvākie turnīri"}</h2>
-      {shown.length === 0 ? (
-        <Empty>Turnīru vēl nav.</Empty>
-      ) : (
-        <div className={"grid grid-cols-1 items-start gap-4 " + (shown.length > 1 ? "xl:grid-cols-2" : "max-w-4xl")}>
-          {shown.map((tournament) => (
-            <TournamentCard
-              key={tournament.id}
-              dossier={dossier}
-              tournament={tournament}
-              games={tournament.games}
-              today={dossier.today}
-              startOpen={live.length > 0 || tournament.points != null}
-              featured
-            />
-          ))}
-        </div>
-      )}
-      <UpcomingList dossier={dossier} />
+    <div className="grid grid-cols-1 items-start gap-x-4 gap-y-8 xl:grid-cols-2">
+      <section className="grid min-w-0 gap-4">
+        <h2 className="panel-title mb-0">Tuvākie turnīri</h2>
+        <UpcomingList dossier={dossier} />
+      </section>
+      {latest ? (
+        <section id="pedejais" className="grid min-w-0 scroll-mt-20 gap-4">
+          <h2 className="panel-title mb-0">Pēdējais turnīrs</h2>
+          {card(latest)}
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -1052,7 +1090,7 @@ function NextGameBanner({
             <p className="text-sm font-medium tracking-wide uppercase">{bye ? "Šī kārta" : "Nākamā partija"}</p>
             <p className="text-sm tabular-nums">{next.round}. kārta</p>
           </div>
-          <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-4">
+          <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-4 sm:gap-x-8">
             {bye ? (
               <Fact label="Šajā kārtā" note={byeNote(next.byePoints)}>
                 <span className="text-4xl">{byeName(next.byePoints)}</span>
@@ -1064,7 +1102,7 @@ function NextGameBanner({
                 </Fact>
                 <Fact label="Krāsa">
                   <ColorSquare color={next.color} className="mr-2 self-center" />
-                  <span className={next.color === "unknown" ? "text-xl" : "text-3xl"}>
+                  <span className={next.color === "unknown" ? "text-xl" : "text-2xl sm:text-3xl"}>
                     {next.color === "unknown" ? "vēl nav zināma" : colorName(next.color)}
                   </span>
                 </Fact>
@@ -1072,7 +1110,7 @@ function NextGameBanner({
             )}
             {next.startsAt && !bye ? (
               <Fact label="Sākums" note={countdownLabel(next, now)}>
-                <span className="text-4xl">
+                <span className="text-3xl sm:text-4xl">
                   {otherDay ? <span className="mr-2 text-2xl">{otherDay}</span> : null}
                   {next.startsAt}
                 </span>
@@ -1226,8 +1264,9 @@ function StatsView({ dossier }: { dossier: Dossier }) {
     // minmax(0, 1fr): long nowrap names inside must truncate instead of widening the page.
     <div className="grid grid-cols-1 gap-4">
       <h2 className="sr-only">Statistika</h2>
-      <YearCard name={DISPLAY_NAME} dossier={dossier} />
-      <ScopeFilters years={years} year={year} pace={pace} onYear={setYear} onPace={setPace} />
+      {/* While there is only one year, its numbers are the same as the ones below: the card then closes the page. */}
+      {years.length > 1 ? <YearCard name={DISPLAY_NAME} dossier={dossier} /> : null}
+      <ScopeFilters tournaments={dossier.tournaments} years={years} year={year} pace={pace} onYear={setYear} onPace={setPace} />
 
       {ordered.length === 0 ? (
         <Empty>Šajā atlasē vēl nav partiju ar rezultātu.</Empty>
@@ -1255,7 +1294,7 @@ function StatsView({ dossier }: { dossier: Dossier }) {
                 <>
                   <p className="mt-1 font-display text-4xl leading-none text-pine tabular-nums">
                     {best.rank}. vieta
-                    {best.fieldSize ? <span className="font-sans text-base text-muted"> no {best.fieldSize}</span> : null}
+                    {best.fieldSize ? <span className="ml-1.5 font-sans text-base font-normal tracking-normal text-muted">no {best.fieldSize}</span> : null}
                   </p>
                   <p className="mt-2 text-sm">{displayTournamentName(best.name, best.endDate)}</p>
                   {best.endDate ? <p className="text-sm text-muted tabular-nums">{formatDate(best.endDate)}</p> : null}
@@ -1281,8 +1320,9 @@ function StatsView({ dossier }: { dossier: Dossier }) {
             <FideCard dossier={dossier} />
           </div>
           <SeriesCard dossier={scoped} />
+          {years.length > 1 ? null : <YearCard name={DISPLAY_NAME} dossier={dossier} />}
           {unplayedNote.length ? (
-            <p className="text-sm text-muted">Statistikā neieskaitīts: {unplayedNote.join(", ")}. Turnīra punktos tās ir ieskaitītas.</p>
+            <p className="text-sm text-muted">Statistikā neieskaitīts: {unplayedNote.join(", ")}. {unplayed.byes + unplayed.forfeitWins + unplayed.forfeitLosses === 1 ? "Turnīra punktos tā ir ieskaitīta." : "Turnīra punktos tās ir ieskaitītas."}</p>
           ) : null}
         </>
       )}
@@ -1292,7 +1332,7 @@ function StatsView({ dossier }: { dossier: Dossier }) {
 
 function StatCard({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="card px-5 py-4">
+    <div className="card p-4 sm:px-5">
       <p className="text-sm text-muted">{label}</p>
       {children}
     </div>
@@ -1324,23 +1364,24 @@ function ResultStrip({ rows }: { rows: Array<{ tournament: Tournament; games: Ga
   const all = rows.flatMap((row) => row.games);
   const game = all.find((item) => `${item.tournamentId}-${item.round}` === picked) ?? null;
   return (
-    <section className="card p-4">
+    <section className="card p-4 sm:px-5">
       <h3 className="text-xl">Visas partijas</h3>
       <p className="mt-1 text-sm text-muted">Vecākā kreisajā pusē. Pieskaries partijai, lai redzētu, pret ko.</p>
       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-2">
+        {/* On a phone one line per tournament, a column per round; from sm the lines run on. */}
         {rows.map((row) => (
-          <ol key={row.tournament.id} className="flex flex-wrap gap-1" aria-label={displayTournamentName(row.tournament.name, row.tournament.endDate)}>
+          <ol key={row.tournament.id} className="flex w-full gap-1 sm:w-auto sm:flex-wrap" aria-label={displayTournamentName(row.tournament.name, row.tournament.endDate)}>
             {row.games.map((item) => {
               const id = `${item.tournamentId}-${item.round}`;
               const mark = stripMark(item);
               return (
-                <li key={id}>
+                <li key={id} className="min-w-0 max-w-11 flex-1 sm:flex-none">
                   <button
                     type="button"
                     onClick={() => setPicked((current) => (current === id ? null : id))}
                     aria-pressed={picked === id}
                     aria-label={`${item.round}. kārta pret ${item.opponent}: ${mark.name}`}
-                    className={`grid size-11 place-items-center rounded-lg text-sm font-medium tabular-nums ${mark.cls} ${picked === id ? "ring-2 ring-ink ring-offset-1" : ""}`}
+                    className={`grid h-11 w-full place-items-center rounded-lg text-sm sm:w-11 font-medium tabular-nums ${mark.cls} ${picked === id ? "ring-2 ring-ink ring-offset-1" : ""}`}
                   >
                     {mark.label}
                   </button>
@@ -1382,7 +1423,7 @@ function TournamentRows({ tournaments, today }: { tournaments: Tournament[]; tod
   const rows = tournaments.filter((tournament) => tournament.points != null);
   if (rows.length === 0) return null;
   return (
-    <section className="card p-4">
+    <section className="card p-4 sm:px-5">
       <h3 className="text-xl">Turnīri</h3>
       <p className="mt-1 text-sm text-muted">Josla rāda vietu starp visiem dalībniekiem: jo garāka, jo augstāk.</p>
       <ol className="mt-3 grid grid-cols-1 gap-3">
@@ -1456,7 +1497,7 @@ function TallyRow({ label, tally }: { label: string; tally: Tally }) {
 function TallyCard({ title, hint, rows }: { title: string; hint: string; rows: Array<{ label: string; tally: Tally }> }) {
   if (rows.every((row) => row.tally.games === 0)) return null;
   return (
-    <section className="card p-4">
+    <section className="card p-4 sm:px-5">
       <h3 className="text-xl">{title}</h3>
       <p className="mt-1 text-sm text-muted">{hint}</p>
       <ul className="mt-3 grid gap-3">
@@ -1535,14 +1576,14 @@ function ClassSteps({ tournaments, today }: { tournaments: Tournament[]; today: 
   const steps = classProgress(tournaments, today);
   if (steps.length === 0) return null;
   return (
-    <section className="card p-4">
+    <section className="card p-4 sm:px-5">
       <h3 className="text-xl">Sporta klases</h3>
       <ol className="mt-3 grid gap-3 border-l-2 border-line pl-4">
         {steps.map((step, index) => (
           <li key={`${step.label}-${step.from}`} className="relative">
             <span
               aria-hidden
-              className={"absolute top-1.5 -left-[1.4rem] size-3 rounded-full " + (index === steps.length - 1 ? "bg-pine" : "bg-line")}
+              className={"absolute top-1.5 -left-[1.4rem] size-3 rounded-full " + (index === steps.length - 1 ? "bg-chart" : "bg-line")}
             />
             <p className="font-medium">{step.label}</p>
             <p className="text-sm text-muted tabular-nums">
@@ -1642,7 +1683,7 @@ function Board({ dossier, part }: { dossier: Dossier; part: "tournaments" | "opp
           />
         </label>
         {part === "tournaments" ? (
-          <ScopeFilters years={years} year={year} pace={pace} onYear={setYear} onPace={setPace} />
+          <ScopeFilters tournaments={dossier.tournaments} years={years} year={year} pace={pace} onYear={setYear} onPace={setPace} />
         ) : (
           <div className="flex flex-wrap gap-2" role="group" aria-label="Kārtošana">
             <FilterChip pressed={opponentSort === "games"} onClick={() => setOpponentSort("games")}>
@@ -1656,12 +1697,8 @@ function Board({ dossier, part }: { dossier: Dossier; part: "tournaments" | "opp
         {needle ? (
           <p className="px-4 text-sm text-muted">
             {part === "tournaments"
-              ? tournaments.length === 1
-                ? "1 turnīrs"
-                : `${tournaments.length} turnīri`
-              : shownOpponents.length === 1
-                ? "1 pretinieks"
-                : `${shownOpponents.length} pretinieki`}
+              ? tournamentCountLabel(tournaments.length)
+              : `${shownOpponents.length} ${plural(shownOpponents.length, "pretinieks", "pretinieki")}`}
           </p>
         ) : null}
       </div>
@@ -1796,14 +1833,13 @@ function TournamentCard({
           </div>
           {/* Before round 1 there are no points or place yet: show nothing rather than two dashes. */}
           {tournament.points == null && tournament.rank == null ? null : (
-          <dl className={"flex gap-4 tabular-nums @xl:text-right " + (featured ? "text-base" : "text-sm")}>
+          <dl className={"flex gap-6 tabular-nums @xl:text-right " + (featured ? "text-base" : "text-sm")}>
             <div>
               <dt className="text-muted">Punkti</dt>
               <dd className={featured ? "font-display text-4xl text-pine" : "text-lg font-medium"}>
                 {formatPoints(tournament.points)}
                 {cap && tournament.points != null ? (
-                  <span className="text-base font-sans text-muted">
-                    {" "}
+                  <span className="ml-1.5 font-sans text-base font-normal tracking-normal text-muted">
                     no {cap.value}
                     {cap.playedOnly ? " nospēlētām" : ""}
                   </span>
@@ -1816,7 +1852,7 @@ function TournamentCard({
                 {tournament.rank != null ? (
                   <>
                     {tournament.rank}.
-                    {tournament.fieldSize ? <span className="text-base font-sans text-muted"> no {tournament.fieldSize}</span> : null}
+                    {tournament.fieldSize ? <span className="ml-1.5 font-sans text-base font-normal tracking-normal text-muted">no {tournament.fieldSize}</span> : null}
                   </>
                 ) : (
                   "—"
@@ -1840,16 +1876,18 @@ function TournamentCard({
               <GameTable games={games} nextRound={tournament.nextGame?.round} />
             </>
           )}
-          <a
-            href={chessResultsHref(tournament.playerUrl)}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-4 inline-flex h-12 items-center gap-2 text-sm font-medium text-pine"
-          >
-            Atvērt chess-results
-            <ExternalLink className="size-4" aria-hidden />
-          </a>
-          {tournament.games.some((game) => game.score != null) ? <ShareButton name={DISPLAY_NAME} tournament={tournament} /> : null}
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
+            {tournament.games.some((game) => game.score != null) ? <ShareButton name={DISPLAY_NAME} tournament={tournament} /> : null}
+            <a
+              href={chessResultsHref(tournament.playerUrl)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-11 items-center gap-2 text-sm font-medium text-pine"
+            >
+              Atvērt chess-results
+              <ExternalLink className="size-4" aria-hidden />
+            </a>
+          </div>
         </div>
       </details>
     </article>
@@ -1884,8 +1922,8 @@ function GameTable({ games, nextRound }: { games: Game[]; nextRound?: number }) 
             key={`${game.tournamentId}-${game.round}-${game.opponent}`}
             id={`g-${game.tournamentId}-${game.round}`}
             className={
-              "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl py-2.5 pr-3 pl-0 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:px-3 " +
-              (upcoming ? "bg-pine-soft" : "bg-bg")
+              "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2.5 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] " +
+              (upcoming ? "bg-pine-soft" : "bg-bg/70")
             }
           >
             <span className="hidden text-sm text-muted tabular-nums sm:block">{game.round}.</span>
@@ -1923,7 +1961,7 @@ function OpponentRow({
   return (
     <button
       type="button"
-      aria-pressed={pressed}
+      aria-expanded={pressed}
       onClick={onSelect}
       className={
         "card flex min-h-11 w-full items-center gap-3 rounded-[28px]! px-3 py-2 text-left motion-reduce:transition-none " +
@@ -2067,7 +2105,7 @@ function shortTime(value: string): string {
   if (!minutes) return text;
   const clock = seconds ? `${minutes[1]}+${seconds[1]}` : `${minutes[1]} min`;
   const kind = paceOf(text);
-  const pace = kind === "blitz" ? "Blitz" : kind === "rapid" ? "Rapid" : "";
+  const pace = kind === "blitz" ? "Blics" : kind === "rapid" ? "Rapids" : "";
   return pace ? `${pace} · ${clock}` : clock;
 }
 
@@ -2117,9 +2155,14 @@ function Glance({ glance }: { glance: OpponentGlance }) {
 }
 
 /** Year and pace filters, the same on Statistika and Turnīri. */
-function ScopeFilters({ years, year, pace, onYear, onPace }: { years: string[]; year: string; pace: PaceFilter; onYear: (year: string) => void; onPace: (pace: PaceFilter) => void }) {
+function ScopeFilters({ tournaments, years, year, pace, onYear, onPace }: { tournaments: Tournament[]; years: string[]; year: string; pace: PaceFilter; onYear: (year: string) => void; onPace: (pace: PaceFilter) => void }) {
+  // A filter with one choice is only noise: years from the second year on, pace when both kinds exist.
+  const byYear = years.length > 1;
+  const byPace = (["rapid", "other"] as const).every((value) => filterTournaments(tournaments, "all", value).length > 0);
+  if (!byYear && !byPace) return null;
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="flex flex-wrap gap-x-10 gap-y-3">
+      {byYear ? (
       <fieldset className="min-w-0">
         <legend className="mb-2 text-sm font-medium">Gads</legend>
         <div className="flex flex-wrap gap-2">
@@ -2133,6 +2176,8 @@ function ScopeFilters({ years, year, pace, onYear, onPace }: { years: string[]; 
           ))}
         </div>
       </fieldset>
+      ) : null}
+      {byPace ? (
       <fieldset className="min-w-0">
         <legend className="mb-2 text-sm font-medium">Temps</legend>
         <div className="flex flex-wrap gap-2">
@@ -2143,6 +2188,7 @@ function ScopeFilters({ years, year, pace, onYear, onPace }: { years: string[]; 
           ))}
         </div>
       </fieldset>
+      ) : null}
     </div>
   );
 }
@@ -2162,7 +2208,7 @@ function FilterChip({
       aria-pressed={pressed}
       onClick={onClick}
       className={
-        "h-12 rounded-full px-4 text-sm font-medium " +
+        "h-11 rounded-full px-4 text-sm font-medium " +
         (pressed ? "glass-btn-on" : "glass-btn")
       }
     >
@@ -2236,7 +2282,7 @@ function RoundLine({ games, scheduled, nextRound }: { games: Game[]; scheduled: 
               >
               {/* aria-label on a plain list item is not read out reliably; spell it out instead. */}
               <span className="sr-only">{`${title}${mark ? `, ${mark}` : round === nextRound ? ", nākamā" : ", vēl nav spēlēta"}`}</span>
-              <span aria-hidden className="text-xs leading-none opacity-70">{round}</span>
+              <span aria-hidden className="text-xs leading-none">{round}</span>
               <span aria-hidden className="text-sm leading-none font-medium">{mark || (round === nextRound ? "•" : "")}</span>
               </button>
             </li>
@@ -2248,15 +2294,17 @@ function RoundLine({ games, scheduled, nextRound }: { games: Game[]; scheduled: 
 }
 
 function summaryText(dossier: Dossier): string {
+  // The one going on (also on day 1 of a longer one), else today's, else the latest with points.
   const tournament =
-    dossier.tournaments.find((item) => item.endDate === dossier.today) ??
+    dossier.tournaments.find((item) => item.nextGame || item.awaitingPairing) ??
+    liveTournaments(dossier)[0] ??
     dossier.tournaments.find((item) => item.points != null) ??
     dossier.tournaments[0];
   if (!tournament) return "Nav turnīru.";
   const played = tournament.games.filter((game) => game.score != null).length;
-  const when = tournament.endDate === dossier.today ? " šodien" : ` ${formatDate(tournament.endDate)}`;
+  const when = liveTournaments(dossier).includes(tournament) ? " šodien" : ` ${formatDate(tournament.endDate)}`;
   const lines = [
-    `${DISPLAY_NAME}${when}: ${pointsText(tournament.points)}${played ? ` no ${played} partijām` : ""}.`,
+    `${DISPLAY_NAME}${when}: ${pointsText(tournament.points)}${played ? ` no ${played} ${plural(played, "partijas", "partijām")}` : ""}.`,
   ];
   if (tournament.rank) lines.push(`${tournament.rank}. vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}${tournament.provisional ? " (pagaidu, citi vēl spēlē)" : ""}.`);
   const next = tournament.nextGame;
@@ -2276,29 +2324,30 @@ function summaryText(dossier: Dossier): string {
 }
 
 function CopySummary({ dossier, compact = false }: { dossier: Dossier; compact?: boolean }) {
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState("");
   async function copy() {
     try {
       await navigator.clipboard.writeText(summaryText(dossier));
+      setDone("Nokopēts");
     } catch {
-      return;
+      setDone("Neizdevās nokopēt");
     }
-    setDone(true);
-    window.setTimeout(() => setDone(false), 1600);
+    window.setTimeout(() => setDone(""), 1600);
   }
   return (
     <button
       type="button"
-      aria-label="Kopēt kopsavilkumu"
+      aria-label={done || "Kopēt kopsavilkumu"}
       onClick={() => void copy()}
       className={
         compact
-          ? "glass-btn-light inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-3 text-sm font-medium"
+          ? "glass-btn-light inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full px-3 text-sm font-medium"
           : "glass-btn inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium"
       }
     >
       <Copy className="size-4" aria-hidden />
-      {done ? "Nokopēts" : compact ? "Kopsavilkums" : "Kopēt kopsavilkumu"}
+      {/* In the dock on a phone only the icon: the board, colour and start time need the width. */}
+      <span aria-live="polite" className={compact && !done ? "hidden sm:inline" : ""}>{done || (compact ? "Kopsavilkums" : "Kopēt kopsavilkumu")}</span>
     </button>
   );
 }

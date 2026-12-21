@@ -107,3 +107,9 @@ Režģis: `lg` — divas kolonnas, vidējais panelis un sezona kreisajā (`lg:co
 Pagaidu vieta: kad Valtera partija ir beigusies un nākamā kārta vēl nav izlozēta (jebkurā kārtā, ne tikai pēdējā), `tournamentData` nolasa šīs kārtas izlozes lapu (`roundend:<id>:<kārta>`, ik pēc dažām minūtēm, pēc pabeigšanas — reti) un `roundFinished` pārbauda, vai rezultāts ir uz visiem galdiem (brīvās kārtas neskaita). Kamēr nav, turnīrs ir `provisional`: `isRunning` to uzskata par notiekošu, `daySummaries` gaida ar “Dienas kopsavilkums” un “Turnīrs beidzies”, pēdējās kārtas rezultāta paziņojumā nav vietas, atjaunošana ik pēc 3 min (`PROVISIONAL_TTL`). Iemesls: 19.12.2026 Valtera kartē bija 10. vieta, kamēr citi vēl spēlēja; galīgā bija 12.
 
 Vienas kolonnas režģi: `styles.css` (`@layer base`) dod katram `.grid` bez `grid-cols-*` kolonnu `minmax(0, 1fr)`, lai garš kluba nosaukums vai daudzi datumi nepaplašina paneli (telefonā Pretinieki bija 443 px platumā 334 px panelī).
+
+Sadaļa adresē: `usePageTab` (`valters-app.tsx`) lasa `location.hash` un klausās `popstate`; adresi maina ar pārlūka paša `History.prototype.pushState`, jo maršrutētājs pārtver `history.pushState` un ielādētu datus no jauna.
+
+Veci dati pie atvēršanas: `useCatchUp` pārbauda pēc 3, 20, 60 un 120 s, kamēr dati ir vecāki par robežu. Serveris atbild ar vecajiem datiem, ja atjaunošana ilgst vairāk par 10 s, tāpēc ar vienu jautājumu lapa varēja palikt pie “pirms 4 h”.
+
+Rezultāta un gada attēlā (`shareImage`) garas rindas tiek samazinātas (`fitLine`), lai tās nepārklājas un nebeidzas ārpus attēla. `.panel-title` ir `@layer components`, lai `mb-0` uz elementa darbojas.
