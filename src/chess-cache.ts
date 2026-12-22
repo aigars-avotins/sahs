@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { morningWake, shouldWatch } from "./lib/chess/alerts";
-import { ACTIVE_TTL, MINUTE, SourceCoordinator, type SourceContext } from "./lib/chess/coordinator.server";
+import { ACTIVE_TTL, MINUTE, SourceCoordinator, incomplete, type SourceContext } from "./lib/chess/coordinator.server";
 import { scrapeDossier } from "./lib/chess/scrape.server";
 import { SqlStateStore } from "./lib/chess/sql-store";
 import type { LoadResult } from "./lib/chess/types";
@@ -56,25 +56,23 @@ export class ChessCache extends DurableObject {
   }
 
   /**
-   * Visits start refreshes; nothing polls without them, with one exception: while a tournament is
-   * on and at least one phone is subscribed to pairing notifications, the alarm wakes this object
-   * when the coordinator next allows a check (its usual 30 s / 10 min policy), so a pairing still
-   * reaches a phone whose page is closed. Before a tournament day it wakes at 07:00 that morning.
-   * Otherwise no alarm.
+   * Visits start refreshes; nothing polls without them unless a phone is subscribed. Then the alarm
+   * wakes this object every morning at 07:00, and while a tournament is on whenever the coordinator
+   * next allows a check (its usual 30 s / 10 min policy), so messages reach phones whose page is
+   * closed. The morning look does not depend on what is known: the last visit may be days old.
    */
   private async plan(result: LoadResult) {
-    const subscribed = result.ok && this.push.count() > 0;
-    const wake = subscribed ? morningWake(result.dossier, Date.now()) : null;
-    if (subscribed && shouldWatch(result.dossier)) {
-      const due = Date.parse(result.dossier.nextCheckAt);
-      await this.ctx.storage.setAlarm(Math.max(Number.isFinite(due) ? due : 0, Date.now() + ACTIVE_TTL) + 1000);
-    } else if (wake != null) {
-      // A tournament starts today or tomorrow: wake up at 07:00 that morning even if nobody visits,
-      // so the morning note and the round-1 pairing still reach phones whose page is closed.
-      await this.ctx.storage.setAlarm(wake);
-    } else if ((await this.ctx.storage.getAlarm()) != null) {
-      await this.ctx.storage.deleteAlarm();
+    if (this.push.count() === 0) {
+      if ((await this.ctx.storage.getAlarm()) != null) await this.ctx.storage.deleteAlarm();
+      return;
     }
+    const due = Date.parse((result.ok ? result.dossier.nextCheckAt : result.nextCheckAt) ?? "");
+    const soonest = Math.max(Number.isFinite(due) ? due : 0, Date.now() + ACTIVE_TTL) + 1000;
+    // A check that failed or could not read everything does not say what the day brings: it is
+    // repeated when it is due, like during a tournament.
+    const watch = !result.ok || result.stale || incomplete(result.dossier) || shouldWatch(result.dossier);
+    const morning = watch ? null : morningWake(result.dossier.today, Date.now());
+    await this.ctx.storage.setAlarm(Math.max(soonest, morning ?? 0));
   }
 
   // RPC from the Worker's /push/ routes (src/lib/push/routes.ts).

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { CalendarPlus, CheckCircle2, ChevronRight, Clock, ExternalLink, Share2, Target } from "lucide-react";
-import { colorWord, plural, compactTournamentName, formatDate, formatPoints, pointsText, resultWord, shortTournamentName, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
+import { colorWord, plural, compactTournamentName, formatDate, formatDates, formatPoints, pointsText, resultWord, shortTournamentName, isBye, isPlayed, personName, rigaInstant, foldName } from "@/lib/chess/parse";
 import { safeStorage } from "@/lib/storage";
 import { enteredRow, icsFile, type CalendarRow } from "@/lib/calendar";
 import { chessResultsHref } from "@/lib/chess/source-url";
@@ -16,6 +16,7 @@ import {
   nextClassStep,
   normFor,
   officialPlace,
+  placeText,
   projectedPlace,
   roundsSoFar,
   seriesGroups,
@@ -105,7 +106,7 @@ export function ClassCard({ dossier }: { dossier: Dossier }) {
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 font-medium">{compactTournamentName(tournament.name)}</span>
                 <span className="text-muted">
-                  {formatDate(tournament.endDate)} · {formatPoints(norm.points)} no {norm.played}
+                  {formatDates(tournament.startDate, tournament.endDate)} · {formatPoints(norm.points)} no {norm.played}
                   {norm.remaining === 0 && tournament.roundsScheduled && norm.played < tournament.roundsScheduled ? " nospēlētām" : ""} · {normSentence(norm).split(". ").slice(1).join(". ")}
                   {byeCaveat(tournament, norm) ? ` ${byeCaveat(tournament, norm)}` : ""}
                 </span>
@@ -261,21 +262,16 @@ function FideLog({ dossier, rated = false }: { dossier: Dossier; rated?: boolean
 
 /* ---------- 3. Shared place, tiebreaks, “with a win” ---------- */
 
-/** The official place (chess-results "Rk.", after tiebreaks), as "15." — null when not known. */
-function placeText(tournament: Tournament): string | null {
-  const rank = officialPlace(tournament);
-  return rank ? `${rank}.` : null;
-}
-
 export function PlaceShare({ tournament }: { tournament: Tournament }) {
   const placing = tournament.placing;
   if (!placing || placing.points == null) return null;
   const shared = placing.tied > 1;
+  const place = officialPlace(tournament);
   return (
     <div className="mb-3 text-sm">
       <p>
         {shared
-          ? `${placeText(tournament) ?? `${placing.from}.–${placing.to}.`} vieta. Ar tikpat punktiem (${pointsText(placing.points)}) bija ${placing.tied} ${plural(placing.tied, "spēlētājs", "spēlētāji")}, ${placing.from}.–${placing.to}. vieta.`
+          ? `${place ? `${place}. vieta. ` : ""}Ar tikpat punktiem (${pointsText(placing.points)}) bija ${placing.tied} ${plural(placing.tied, "spēlētājs", "spēlētāji")}, ${placing.from}.–${placing.to}. vieta.`
           : `${placing.from}. vieta ar ${pointsText(placing.points)}, neviens cits ar tikpat punktiem.`}
         {placing.ratingChange != null ? ` FIDE reitings ${placing.ratingChange > 0 ? "+" : ""}${placing.ratingChange.toLocaleString("lv")}.` : ""}
       </p>
@@ -400,10 +396,7 @@ export function UpcomingList({ dossier, title }: { dossier: Dossier; title?: str
                 </p>
                 <p className="mt-1.5 text-base leading-snug font-medium">{shortTournamentName(item.name)}</p>
                 <p className="mt-1 text-muted">
-                  <span className="tabular-nums">
-                    {formatDate(item.startDate)}
-                    {item.endDate && item.endDate !== item.startDate ? `–${formatDate(item.endDate)}` : ""}
-                  </span>
+                  <span className="tabular-nums">{formatDates(item.startDate, item.endDate)}</span>
                   {rounds ? ` · ${rounds} ${plural(rounds, "kārta", "kārtas")}` : ""}
                   {item.location ? ` · ${item.location}` : ""}
                 </p>
@@ -478,7 +471,7 @@ export function SeriesCard({ dossier }: { dossier: Dossier }) {
                           {formatPoints(stage.points)}/{stage.roundsScheduled ?? stage.games.length}
                         </td>
                         <td className="py-1">
-                          {placeText(stage) ?? (stage.placing && stage.placing.tied > 1 ? `${stage.placing.from}.–${stage.placing.to}.` : "—")}
+                          {placeText(stage) ?? "—"}
                           {stage.fieldSize ? <span className="text-muted"> / {stage.fieldSize}</span> : null}
                         </td>
                       </tr>
@@ -508,9 +501,8 @@ function bestWin(tournament: Tournament): Game | null {
 type ShareSpec = { title: string; when: string; big: string; bigLabel: string; side: string; sideLabel: string; notes: string[]; file: string };
 
 function tournamentShare(tournament: Tournament): ShareSpec {
-  const placing = tournament.placing;
   // The official place after tiebreaks, not the points tie (11.–18.): that is what the result list says.
-  const place = placeText(tournament) ?? (placing && placing.tied > 1 ? `${placing.from}.–${placing.to}.` : "");
+  const place = placeText(tournament) ?? "";
   const win = bestWin(tournament);
   const norm = normFor(tournament);
   const notes: string[] = [];
@@ -520,7 +512,7 @@ function tournamentShare(tournament: Tournament): ShareSpec {
   }
   return {
     title: shortTournamentName(tournament.name),
-    when: formatDate(tournament.endDate),
+    when: formatDates(tournament.startDate, tournament.endDate),
     big: formatPoints(tournament.points),
     bigLabel: `${pointsText(tournament.points).split(" ")[1] ?? "punkti"} no ${tournament.roundsScheduled ?? tournament.games.length}`,
     side: place,

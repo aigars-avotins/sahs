@@ -38,7 +38,7 @@ import {
   unlockSound,
 } from "@/lib/chess/alerts";
 import { PLAYER } from "@/lib/chess/config";
-import { colourOutlook, isRunning, roundsSoFar } from "@/lib/chess/progress";
+import { allRoundsDone, colourOutlook, isRunning, placeText, roundsSoFar } from "@/lib/chess/progress";
 import { getDossier } from "@/lib/chess/dossier";
 import { keepOfflineCopy } from "@/lib/offline";
 import { PUSH_KINDS_KEY, disablePush, enablePush } from "@/lib/push/client";
@@ -63,8 +63,10 @@ import {
 } from "@/lib/chess/insights";
 import {
   dayStatus,
+  displayTournamentName,
   foldName,
   formatDate,
+  formatDates,
   formatPoints,
   formatStamp,
   byeLine,
@@ -103,36 +105,6 @@ function byeNote(points: number | null | undefined): string | undefined {
   return points != null && points > 0 ? `${pointsText(points)} ieskaitīts` : undefined;
 }
 
-function tidyTournamentName(name: string): string {
-  return name
-    .replace(/\(\s*\)/g, " ")
-    .replace(/\s{2,}/g, " ")
-    .replace(/\s+([,.:;])/g, "$1")
-    .trim();
-}
-
-function displayTournamentName(name: string, endDate: string): string {
-  let next = name;
-  if (endDate) {
-    const iso = endDate.slice(0, 10);
-    const parts = iso.split("-");
-    if (parts.length >= 3) {
-      const [year, month, day] = parts;
-      const forms = [
-        formatDate(iso),
-        iso,
-        `${year}/${month}/${day}`,
-        `${day}.${month}.${year}`,
-        `${day}.${month}.${year.slice(2)}`,
-      ];
-      for (const form of forms) {
-        if (form && next.includes(form)) next = next.replace(form, " ");
-      }
-    }
-  }
-  return tidyTournamentName(next);
-}
-
 function statusClass(label: string | null): string {
   if (label === "Notiek") return "bg-pine text-white";
   return "bg-bg-deep text-muted";
@@ -141,11 +113,16 @@ function statusClass(label: string | null): string {
 /** "Notiek" or "Gaidāms". A finished tournament has a date and a place; a label on every card would say nothing. */
 function eventLabel(tournament: Tournament, today: string): string | null {
   if (tournament.nextGame || tournament.awaitingPairing) return "Notiek";
-  if (!tournament.endDate) return null;
+  if (!tournament.endDate || isOver(tournament)) return null;
   const status = dayStatus(tournament.endDate, today, tournament.startDate) as string;
   if (status === "today" || status === "live") return "Notiek";
   if (status === "upcoming") return "Gaidāms";
   return null;
+}
+
+/** Every round is played and the place is final, even if it is still the same day. */
+function isOver(tournament: Tournament): boolean {
+  return allRoundsDone(tournament) && !tournament.provisional;
 }
 
 function maxPoints(tournament: Tournament): { value: number; playedOnly: boolean } | null {
@@ -287,7 +264,7 @@ function usePairingAlerts(dossier: Dossier | null, refreshQuiet: () => Promise<v
     setEnabled(true);
     setNote("Ieslēgts. Kamēr lapa ir atvērta, telefons paziņos par jaunu pretinieku. Lai paziņojumi nāk arī ar aizvērtu lapu (un ar katras kārtas rezultātu), vajag Chrome vai iPhone sākuma ekrāna lietotni.");
     // Without Web Push (or if the server is unreachable) the open-page notification above still works.
-    if (await enablePush()) setNote("Ieslēgts. Telefons paziņos par nākamo pretinieku, katras kārtas rezultātu un dienas kopsavilkumu arī tad, ja lapa ir aizvērta. Ko paziņot, var mainīt sadaļā “Kā darbojas paziņojumi”.");
+    if (await enablePush()) setNote("Ieslēgts. Telefons paziņos par nākamo pretinieku, katras kārtas rezultātu, dienas kopsavilkumu, turnīra dienas rītu un jaunu pieteikumu arī tad, ja lapa ir aizvērta. Ko paziņot, var mainīt sadaļā “Kā darbojas paziņojumi”.");
   }
 
   return { enabled, note, clearNote: () => setNote(""), toggle, onlyPairings, setOnlyPairings };
@@ -617,7 +594,7 @@ function TopBar({
                 title={stamped ? `${stale ? "Dati no" : "Atjaunots"} ${stamped}` : undefined}
               >
                 {loading ? (
-                  "Notiek"
+                  "Atjauno…"
                 ) : (
                   <>
                     {stale ? <CloudOff className="mr-1 inline size-3.5 align-[-2px]" aria-label="Dati var būt novecojuši" /> : null}
@@ -807,14 +784,15 @@ function Overview({ dossier, alerts }: { dossier: Dossier; alerts: AlertState })
         <summary className="cursor-pointer py-3 text-sm text-muted">Kā darbojas paziņojumi</summary>
         <p className="mt-1 max-w-xl text-sm text-muted">
           Zvaniņš galvenē ieslēdz paziņojumus. Telefons paziņos, tiklīdz chess-results publicēs nākamo pretinieku, pēc katras kārtas — rezultātu, un
-          dienas beigās — kopsavilkumu, arī ja lapa ir aizvērta. iPhone vispirms pievieno lapu sākuma ekrānam (Kopīgot → Pievienot sākuma ekrānam) un
+          dienas beigās — kopsavilkumu, arī ja lapa ir aizvērta. Turnīra dienas rītā tas atgādinās, kad un kur sākums, un paziņos arī, kad Valters ir
+          pieteikts jaunā turnīrā; šīs divas ziņas naktī nenāk. iPhone vispirms pievieno lapu sākuma ekrānam (Kopīgot → Pievienot sākuma ekrānam) un
           ieslēdz paziņojumus no turienes.
         </p>
         <fieldset className="mt-2 grid max-w-xl gap-1 text-sm">
           <legend className="text-muted">Ko paziņot šajā telefonā</legend>
           <label className="flex min-h-11 items-center gap-3">
             <input type="radio" name={group} className="size-5 accent-pine" checked={!alerts.onlyPairings} onChange={() => alerts.setOnlyPairings(false)} />
-            Pretinieku, rezultātus un dienas kopsavilkumu
+            Visu: pretinieku, rezultātus, kopsavilkumu, turnīra rītu un jaunu pieteikumu
           </label>
           <label className="flex min-h-11 items-center gap-3">
             <input type="radio" name={group} className="size-5 accent-pine" checked={alerts.onlyPairings} onChange={() => alerts.setOnlyPairings(true)} />
@@ -885,7 +863,17 @@ function CurrentView({
         {latest ? (
           <button type="button" onClick={onOpenNear} className="card flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left sm:px-5">
             <span className="min-w-0 flex-1">
-              <span className="block text-sm whitespace-nowrap text-muted">Pēdējais turnīrs · {formatDate(latest.endDate)}</span>
+              {/* One date fits beside the label; two dates get their own line instead of running into the points. */}
+              <span className="block text-sm text-muted tabular-nums">
+                {latest.startDate === latest.endDate ? (
+                  <span className="min-[360px]:whitespace-nowrap">Pēdējais turnīrs · {formatDate(latest.endDate)}</span>
+                ) : (
+                  <>
+                    Pēdējais turnīrs
+                    <span className="block">{formatDates(latest.startDate, latest.endDate)}</span>
+                  </>
+                )}
+              </span>
               <span className="line-clamp-2 font-medium">{compactTournamentName(latest.name)}</span>
             </span>
             <span className="shrink-0 text-right tabular-nums">
@@ -893,9 +881,9 @@ function CurrentView({
                 {formatPoints(latest.points)}
                 {latest.roundsScheduled ? <span className="text-sm font-normal text-muted"> no {latest.roundsScheduled}</span> : null}
               </span>
-              {latest.rank ? (
+              {placeText(latest) ? (
                 <span className="block text-sm text-muted">
-                  {latest.rank}. vieta{latest.fieldSize ? ` no ${latest.fieldSize}` : ""}
+                  {placeText(latest)} vieta{latest.fieldSize ? ` no ${latest.fieldSize}` : ""}
                 </span>
               ) : null}
             </span>
@@ -974,7 +962,7 @@ function NearView({ dossier }: { dossier: Dossier }) {
   if (live.length > 0) {
     return (
       <div className="grid grid-cols-1 gap-4">
-        <h2 className="panel-title mb-0">Notiekošais turnīrs</h2>
+        <h2 className="panel-title mb-0">{live.every(isOver) ? "Šodienas turnīrs" : "Notiekošais turnīrs"}</h2>
         <div className={"grid grid-cols-1 items-start gap-4 " + (live.length > 1 ? "xl:grid-cols-2" : "max-w-4xl")}>{live.map(card)}</div>
         <UpcomingList dossier={dossier} title="Nākamie turnīri" />
       </div>
@@ -1134,7 +1122,7 @@ function NextGameBanner({
                 <p className="mt-1 text-sm text-on-pine">
                   Pēdējo reizi {formatDate(last.tournamentDate)}: {resultWord(last.result)},{" "}
                   {colorName(last.color).toLocaleLowerCase("lv")}
-                  {last.tournamentName ? ` · ${last.tournamentName}` : ""}
+                  {last.tournamentName ? ` · ${compactTournamentName(last.tournamentName)}` : ""}
                 </p>
               ) : null}
               {next.glance ? <Glance glance={next.glance} /> : null}
@@ -1170,13 +1158,13 @@ function LiveStatus({ tournament, alerts }: { tournament: Tournament; alerts: Al
   return (
     <section className="card px-5 py-4">
       <p className="text-sm font-medium tracking-wide text-pine uppercase">
-        {waiting ? "Gaidām izlozi" : "Notiek turnīrs"}
+        {waiting ? "Gaidām izlozi" : !finished ? "Notiek turnīrs" : tournament.provisional ? "Citi vēl spēlē" : "Turnīrs beidzies"}
       </p>
       <p className="mt-2 text-lg">
         {waiting
-          ? `Nākamā kārta vēl nav chess-results. Nospēlētas ${played}${tournament.roundsScheduled ? ` no ${tournament.roundsScheduled}` : ""} kārtām.`
+          ? `Nākamā kārta vēl nav chess-results. ${plural(played, "Nospēlēta", "Nospēlētas")} ${played}${tournament.roundsScheduled ? ` no ${tournament.roundsScheduled}` : ""} kārtām.`
           : finished
-            ? `Visas ${tournament.roundsScheduled} kārtas ir nospēlētas. Nākamajā turnīrā te parādīsies galdiņš un krāsa.`
+            ? `Visas ${tournament.roundsScheduled} kārtas ir nospēlētas. ${tournament.provisional ? "Vieta ir pagaidu: tā var mainīties, kamēr citi galdi pabeidz." : "Nākamajā turnīrā te parādīsies galdiņš un krāsa."}`
             : `${playedRounds(played)}${tournament.roundsScheduled ? ` no ${tournament.roundsScheduled}` : ". Kārtu skaits chess-results nav publicēts"}. Nākamā izloze te parādīsies pati.`}
       </p>
       {last ? (
@@ -1296,8 +1284,8 @@ function StatsView({ dossier }: { dossier: Dossier }) {
                     {best.rank}. vieta
                     {best.fieldSize ? <span className="ml-1.5 font-sans text-base font-normal tracking-normal text-muted">no {best.fieldSize}</span> : null}
                   </p>
-                  <p className="mt-2 text-sm">{displayTournamentName(best.name, best.endDate)}</p>
-                  {best.endDate ? <p className="text-sm text-muted tabular-nums">{formatDate(best.endDate)}</p> : null}
+                  <p className="mt-2 text-sm">{displayTournamentName(best.name)}</p>
+                  {best.endDate ? <p className="text-sm text-muted tabular-nums">{formatDates(best.startDate, best.endDate)}</p> : null}
                 </>
               ) : (
                 <p className="mt-3 text-sm text-muted">Vietas vēl nav publicētas.</p>
@@ -1370,7 +1358,7 @@ function ResultStrip({ rows }: { rows: Array<{ tournament: Tournament; games: Ga
       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-2">
         {/* On a phone one line per tournament, a column per round; from sm the lines run on. */}
         {rows.map((row) => (
-          <ol key={row.tournament.id} className="flex w-full gap-1 sm:w-auto sm:flex-wrap" aria-label={displayTournamentName(row.tournament.name, row.tournament.endDate)}>
+          <ol key={row.tournament.id} className="flex w-full gap-1 sm:w-auto sm:flex-wrap" aria-label={displayTournamentName(row.tournament.name)}>
             {row.games.map((item) => {
               const id = `${item.tournamentId}-${item.round}`;
               const mark = stripMark(item);
@@ -1393,7 +1381,7 @@ function ResultStrip({ rows }: { rows: Array<{ tournament: Tournament; games: Ga
       </div>
       <p className="mt-3 min-h-5 text-sm" aria-live="polite">
         {game
-          ? `${formatDate(game.tournamentDate)} · ${game.tournamentName} · ${game.round}. kārta: ${colorName(game.color).toLocaleLowerCase("lv")} pret ${game.opponent} — ${stripMark(game).name.toLocaleLowerCase("lv")}`
+          ? `${formatDate(game.tournamentDate)} · ${compactTournamentName(game.tournamentName)} · ${game.round}. kārta: ${colorName(game.color).toLocaleLowerCase("lv")} pret ${game.opponent} — ${stripMark(game).name.toLocaleLowerCase("lv")}`
           : ""}
       </p>
     </section>
@@ -1436,10 +1424,11 @@ function TournamentRows({ tournaments, today }: { tournaments: Tournament[]; tod
           const field = tournament.fieldSize ?? 0;
           const standing = tournament.rank && field > 1 ? 1 - (tournament.rank - 1) / (field - 1) : null;
           const sport = sportClass(tournament);
+          const place = placeText(tournament);
           return (
             <li key={tournament.id} className="grid min-w-0 grid-cols-1 gap-1">
               <div className="flex items-baseline justify-between gap-3">
-                <p className="min-w-0 truncate text-sm font-medium">{displayTournamentName(tournament.name, tournament.endDate)}</p>
+                <p className="min-w-0 truncate text-sm font-medium">{displayTournamentName(tournament.name)}</p>
                 <p className="shrink-0 text-sm tabular-nums">
                   {formatPoints(tournament.points)}
                   {cap ? `/${cap.value}` : ""}
@@ -1451,11 +1440,11 @@ function TournamentRows({ tournaments, today }: { tournaments: Tournament[]; tod
                   {standing != null ? <div className="h-full rounded-full bg-chart" style={{ width: `${Math.max(4, standing * 100)}%` }} /> : null}
                 </div>
                 <p className="w-24 shrink-0 text-right text-xs text-muted tabular-nums">
-                  {tournament.rank ? `${tournament.rank}. vieta${field ? ` no ${field}` : ""}${tournament.provisional ? " (pagaidu, citi vēl spēlē)" : ""}` : "vieta nav zināma"}
+                  {place ? `${place} vieta${field ? ` no ${field}` : ""}${tournament.provisional ? " (pagaidu, citi vēl spēlē)" : ""}` : "vieta nav zināma"}
                 </p>
               </div>
               <p className="text-xs text-muted tabular-nums">
-                {formatDate(tournament.endDate)}
+                {formatDates(tournament.startDate, tournament.endDate)}
                 {sport ? ` · ${sport}` : ""}
               </p>
             </li>
@@ -1587,7 +1576,7 @@ function ClassSteps({ tournaments, today }: { tournaments: Tournament[]; today: 
             />
             <p className="font-medium">{step.label}</p>
             <p className="text-sm text-muted tabular-nums">
-              {shortRange(step.from, step.to)} · {tournamentCountLabel(step.tournaments)} · {formatPoints(step.points)}
+              {formatDates(step.from, step.to)} · {tournamentCountLabel(step.tournaments)} · {formatPoints(step.points)}
               {step.rounds ? `/${step.rounds}` : ""} punkti
               {step.bestRank ? ` · labākā vieta ${step.bestRank}.${step.bestField ? ` no ${step.bestField}` : ""}` : ""}
             </p>
@@ -1596,12 +1585,6 @@ function ClassSteps({ tournaments, today }: { tournaments: Tournament[]; today: 
       </ol>
     </section>
   );
-}
-
-function shortRange(from: string, to: string): string {
-  const a = formatDate(from).slice(0, 6);
-  const b = formatDate(to).slice(0, 6);
-  return a === b || !to ? formatDate(from) : `${a}–${formatDate(to)}`;
 }
 
 function matchesQuery(haystack: string, query: string): boolean {
@@ -1789,6 +1772,7 @@ function TournamentCard({
   // A trophy only for a final place: after round 1 a top place says little.
   const medal = tournament.rank != null && tournament.rank >= 1 && tournament.rank <= 3 && !isRunning(tournament, today);
   const cap = maxPoints(tournament);
+  const place = placeText(tournament);
   const [opened, setOpened] = useState(startOpen);
   useEffect(() => {
     setOpened(startOpen);
@@ -1819,10 +1803,10 @@ function TournamentCard({
               <ChevronDown className="ml-auto size-5 shrink-0 text-muted transition-transform group-open:rotate-180 @xl:hidden" aria-hidden />
             </div>
             <h3 className={(featured ? "text-xl @xl:text-2xl" : "text-xl") + (label || sport || medal ? " mt-2" : "")}>
-              {displayTournamentName(tournament.name, tournament.endDate)}
+              {displayTournamentName(tournament.name)}
             </h3>
             <p className="mt-1 text-sm text-muted">
-              {tournament.endDate ? <span className="tabular-nums">{formatDate(tournament.endDate)}</span> : null}
+              {tournament.endDate ? <span className="tabular-nums">{formatDates(tournament.startDate, tournament.endDate)}</span> : null}
               {tournament.location ? (
                 <span className="mt-1 flex items-start gap-1">
                   <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -1832,7 +1816,7 @@ function TournamentCard({
             </p>
           </div>
           {/* Before round 1 there are no points or place yet: show nothing rather than two dashes. */}
-          {tournament.points == null && tournament.rank == null ? null : (
+          {tournament.points == null && !place ? null : (
           <dl className={"flex gap-6 tabular-nums @xl:text-right " + (featured ? "text-base" : "text-sm")}>
             <div>
               <dt className="text-muted">Punkti</dt>
@@ -1847,11 +1831,11 @@ function TournamentCard({
               </dd>
             </div>
             <div>
-              <dt className="text-muted">Vieta</dt>
+              <dt className="text-muted">Vieta{tournament.provisional ? " · pagaidu" : ""}</dt>
               <dd className={featured ? "font-display text-4xl text-pine" : "text-lg font-medium"}>
-                {tournament.rank != null ? (
+                {place ? (
                   <>
-                    {tournament.rank}.
+                    {place}
                     {tournament.fieldSize ? <span className="ml-1.5 font-sans text-base font-normal tracking-normal text-muted">no {tournament.fieldSize}</span> : null}
                   </>
                 ) : (
@@ -2012,7 +1996,7 @@ function Meetings({ opponent }: { opponent: Opponent }) {
             <div className="flex items-start justify-between gap-3">
               <PieceMark color={game.color} />
               <div className="min-w-0 flex-1">
-                <p className="font-medium">{game.tournamentName}</p>
+                <p className="font-medium">{displayTournamentName(game.tournamentName)}</p>
                 <p className="mt-1 text-sm text-muted">
                   {formatDate(game.tournamentDate)} · {game.round}. kārta · {colorName(game.color).toLocaleLowerCase("lv")}
                 </p>
@@ -2226,7 +2210,8 @@ function initials(name: string): string {
 
 function placeLine(tournament: Tournament): string {
   const bits: string[] = [];
-  if (tournament.rank) bits.push(`${tournament.rank}. vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}${tournament.provisional ? " (pagaidu)" : ""}`);
+  const place = placeText(tournament);
+  if (place) bits.push(`${place} vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}${tournament.provisional ? " (pagaidu)" : ""}`);
   if (tournament.points != null) bits.push(pointsText(tournament.points));
   if (!bits.length && tournament.location) bits.push(tournament.location);
   return bits.join(" · ");
@@ -2302,11 +2287,12 @@ function summaryText(dossier: Dossier): string {
     dossier.tournaments[0];
   if (!tournament) return "Nav turnīru.";
   const played = tournament.games.filter((game) => game.score != null).length;
-  const when = liveTournaments(dossier).includes(tournament) ? " šodien" : ` ${formatDate(tournament.endDate)}`;
+  const when = liveTournaments(dossier).includes(tournament) ? " šodien" : ` ${formatDates(tournament.startDate, tournament.endDate)}`;
+  const place = placeText(tournament);
   const lines = [
     `${DISPLAY_NAME}${when}: ${pointsText(tournament.points)}${played ? ` no ${played} ${plural(played, "partijas", "partijām")}` : ""}.`,
   ];
-  if (tournament.rank) lines.push(`${tournament.rank}. vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}${tournament.provisional ? " (pagaidu, citi vēl spēlē)" : ""}.`);
+  if (place) lines.push(`${place} vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}${tournament.provisional ? " (pagaidu, citi vēl spēlē)" : ""}.`);
   const next = tournament.nextGame;
   if (next) {
     const played = meetings(dossier.tournaments, next.opponent);

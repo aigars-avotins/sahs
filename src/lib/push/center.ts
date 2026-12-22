@@ -1,7 +1,8 @@
 import { ANNOUNCEMENT_KINDS, announcements, toSend } from "../chess/alerts";
+import { isNight } from "../chess/parse";
 import type { SqlLike } from "../chess/sql-store";
 import type { Dossier } from "../chess/types";
-import { createVapidKeys, fromBase64Url, sendPush, type PushTarget, type VapidKeys } from "./webpush";
+import { LASTING_TTL, PUSH_TTL, createVapidKeys, fromBase64Url, sendPush, type PushTarget, type VapidKeys } from "./webpush";
 
 /**
  * The push services of browsers with Web Push. Any other address is refused: the Worker POSTs to
@@ -112,8 +113,8 @@ export class PushCenter {
   }
 
   /**
-   * Sends every pairing (and end-of-day summary) this object has not announced before. The first
-   * call after a deploy only remembers what is already published, so nobody gets old news.
+   * Sends every message (pairing, result, summary, morning note, new entry) this object has not
+   * announced before. The first call only remembers what is already published, so nobody gets old news.
    */
   async announce(dossier: Dossier): Promise<{ fresh: number; sent: number }> {
     const messages = announcements(dossier);
@@ -121,6 +122,7 @@ export class PushCenter {
     const known = this.meta<string[]>("announced");
     if (known == null) {
       this.setMeta("announced", current);
+      this.setMeta("kinds", [...ANNOUNCEMENT_KINDS]);
       return { fresh: 0, sent: 0 };
     }
     // A kind of message added by a later deploy starts like the first run did: what is already out
@@ -130,7 +132,9 @@ export class PushCenter {
     // Every kind this deploy knows is recorded now, also one with no message yet: otherwise its
     // first real message (the first morning note, say) would be taken for an old one and kept back.
     if (ANNOUNCEMENT_KINDS.some((kind) => !seeded.includes(kind))) this.setMeta("kinds", [...new Set([...seeded, ...ANNOUNCEMENT_KINDS])]);
-    const fresh = current.filter((key) => !known.includes(key) && !quiet.has(key));
+    // The morning note and a new entry can wait for the morning; they stay new until then.
+    const held = new Set(isNight(this.now()) ? messages.filter((message) => message.kind === "morning" || message.kind === "entry").map((message) => message.key) : []);
+    const fresh = current.filter((key) => !known.includes(key) && !quiet.has(key) && !held.has(key));
     if (quiet.size) this.setMeta("announced", [...known, ...[...quiet].filter((key) => !known.includes(key))].slice(-200));
     if (!fresh.length) return { fresh: 0, sent: 0 };
     // Remembered before sending: a failure halfway must not send the rest twice.
@@ -146,14 +150,14 @@ export class PushCenter {
     for (const message of toSend(messages.filter((item) => fresh.includes(item.key)))) {
       // Results and summaries keep their own tags: they must not replace the pairing still on screen.
       const payload = JSON.stringify({ title: message.title, body: message.body, tag: message.tag });
+      const ttl = message.kind === "pairing" || message.kind === "result" ? PUSH_TTL : LASTING_TTL;
       for (const target of targets) {
         if (gone.has(target.endpoint) || (target.onlyPairings && message.kind !== "pairing")) continue;
-        const status = await sendPush(target, payload, keys, this.fetcher, this.now()).catch(() => 0);
+        const status = await sendPush(target, payload, keys, this.fetcher, this.now(), ttl).catch(() => 0);
         if (GONE.has(status)) {
           this.unsubscribe(target.endpoint);
           gone.add(target.endpoint);
-        }
-        else if (status >= 200 && status < 300) sent += 1;
+        } else if (status >= 200 && status < 300) sent += 1;
       }
     }
     console.log(JSON.stringify({ event: "push", pairings: fresh.length, subscriptions: targets.length, sent }));

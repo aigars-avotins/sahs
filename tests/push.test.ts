@@ -5,23 +5,11 @@ import type { SqlLike } from "../src/lib/chess/sql-store";
 import type { Dossier } from "../src/lib/chess/types";
 import { MAX_SUBSCRIPTIONS, PushCenter, SUBSCRIBE_RATE, parseSubscription } from "../src/lib/push/center";
 import { pushRoute, type PushStub } from "../src/lib/push/routes";
-import { dossier } from "./helpers";
+import { decrypt, dossier, sqlite } from "./helpers";
 import { createVapidKeys, encryptPayload, fromBase64Url, sendPush, toBase64Url, vapidHeader } from "../src/lib/push/webpush";
 
 const b64 = fromBase64Url;
 const encoder = new TextEncoder();
-
-function sqlite(): SqlLike {
-  const db = new DatabaseSync(":memory:");
-  return {
-    exec(query, ...bindings) {
-      const statement = db.prepare(query);
-      if (/^\s*(SELECT|PRAGMA)/i.test(query)) return { toArray: () => statement.all(...bindings) as Record<string, unknown>[] };
-      statement.run(...bindings);
-      return { toArray: () => [] };
-    },
-  };
-}
 
 async function ecdhPair(publicRaw: Uint8Array<ArrayBuffer>, privateD: string): Promise<CryptoKeyPair> {
   const jwk = { kty: "EC", crv: "P-256", x: toBase64Url(publicRaw.slice(1, 33)), y: toBase64Url(publicRaw.slice(33, 65)), d: privateD, ext: true };
@@ -29,30 +17,6 @@ async function ecdhPair(publicRaw: Uint8Array<ArrayBuffer>, privateD: string): P
     publicKey: await crypto.subtle.importKey("raw", publicRaw, { name: "ECDH", namedCurve: "P-256" }, true, []),
     privateKey: await crypto.subtle.importKey("jwk", jwk, { name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]),
   };
-}
-
-async function hkdf(salt: Uint8Array<ArrayBuffer>, ikm: Uint8Array<ArrayBuffer>, info: Uint8Array<ArrayBuffer>, length: number) {
-  const key = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, key, length * 8));
-}
-
-/** What the phone does with a message (RFC 8291 from the receiving side). */
-async function decrypt(body: Uint8Array<ArrayBuffer>, receiver: CryptoKeyPair, auth: Uint8Array<ArrayBuffer>): Promise<string> {
-  const salt = body.slice(0, 16);
-  const recordSize = new DataView(body.buffer, body.byteOffset).getUint32(16);
-  assert.equal(recordSize, 4096);
-  const senderRaw = body.slice(21, 21 + body[20]);
-  const receiverRaw = new Uint8Array(await crypto.subtle.exportKey("raw", receiver.publicKey));
-  const sender = await crypto.subtle.importKey("raw", senderRaw, { name: "ECDH", namedCurve: "P-256" }, false, []);
-  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: sender }, receiver.privateKey, 256));
-  const info = new Uint8Array([...encoder.encode("WebPush: info\0"), ...receiverRaw, ...senderRaw]);
-  const ikm = await hkdf(auth, shared, info, 32);
-  const cek = await hkdf(salt, ikm, encoder.encode("Content-Encoding: aes128gcm\0"), 16);
-  const nonce = await hkdf(salt, ikm, encoder.encode("Content-Encoding: nonce\0"), 12);
-  const key = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["decrypt"]);
-  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce }, key, body.slice(21 + body[20])));
-  assert.equal(plain.at(-1), 2, "a single, last record");
-  return new TextDecoder().decode(plain.slice(0, -1));
 }
 
 test("message encryption matches the RFC 8291 example byte for byte", async () => {
@@ -107,6 +71,9 @@ test("a sent message has the push headers and decrypts on the phone", async () =
   assert.match(headers.Authorization, /^vapid t=/);
   assert.equal(await decrypt(init.body as Uint8Array<ArrayBuffer>, phone, auth), '{"title":"Nākamā partija"}');
 });
+
+/** 12:00 in Riga on the fixture's day: at night some messages wait for the morning. */
+const noon = () => Date.parse("2026-10-24T09:00:00Z");
 
 const KEY = toBase64Url(new Uint8Array([4, ...new Uint8Array(64).fill(7)]));
 const AUTH = toBase64Url(new Uint8Array(16).fill(9));
@@ -164,7 +131,7 @@ test("each new pairing goes to every phone once; gone phones are removed", async
     sent.push(url);
     return new Response(null, { status: status.get(url) ?? 201 });
   }) as unknown as typeof fetch;
-  const center = new PushCenter(sql, fetcher);
+  const center = new PushCenter(sql, fetcher, noon);
   const phone = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
   const keys = { p256dh: toBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", phone.publicKey))), auth: AUTH };
   center.subscribe(sub("https://fcm.googleapis.com/fcm/send/live", keys));
@@ -225,7 +192,7 @@ test("a phone that wants only pairings gets no results; a subscription made befo
   const keys = { p256dh: toBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", phone.publicKey))), auth: AUTH };
   db.prepare("INSERT INTO push_subscription VALUES (?, ?, ?, ?)").run("https://fcm.googleapis.com/fcm/send/old", keys.p256dh, keys.auth, 1);
   const sent: string[] = [];
-  const center = new PushCenter(sql, (async (url: string) => (sent.push(url), new Response(null, { status: 201 }))) as unknown as typeof fetch);
+  const center = new PushCenter(sql, (async (url: string) => (sent.push(url), new Response(null, { status: 201 }))) as unknown as typeof fetch, noon);
   assert.equal(center.subscribe({ ...sub("https://fcm.googleapis.com/fcm/send/quiet", keys), only: "pairings" }), "ok");
   const day = dossier();
   const t = day.tournaments[0];
@@ -241,7 +208,7 @@ test("a phone that wants only pairings gets no results; a subscription made befo
 test("new kinds of messages start quietly; a renewed subscription keeps the phone's choice", async () => {
   const sql = sqlite();
   const sent: string[] = [];
-  const center = new PushCenter(sql, (async (url: string) => (sent.push(url), new Response(null, { status: 201 }))) as unknown as typeof fetch);
+  const center = new PushCenter(sql, (async (url: string) => (sent.push(url), new Response(null, { status: 201 }))) as unknown as typeof fetch, noon);
   const phone = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
   const keys = { p256dh: toBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", phone.publicKey))), auth: AUTH };
   center.subscribe({ ...sub("https://fcm.googleapis.com/fcm/send/a", keys), only: "pairings" });
@@ -267,4 +234,27 @@ test("new kinds of messages start quietly; a renewed subscription keeps the phon
   const before = sent.length;
   const result = await center.announce(morning);
   assert.ok(result.fresh >= 1 && sent.length > before, "the first morning note is sent, not kept back");
+});
+
+test("at night the morning note and a new entry wait until 07:00; a pairing does not", async () => {
+  const lifetimes: string[] = [];
+  let now = Date.parse("2026-10-23T21:01:00Z"); // 00:01 in Riga on the 24th
+  const center = new PushCenter(sqlite(), (async (_url: string, init: RequestInit) => (lifetimes.push(new Headers(init.headers).get("TTL")!), new Response(null, { status: 201 }))) as unknown as typeof fetch, () => now);
+  const phone = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
+  center.subscribe(sub("https://fcm.googleapis.com/fcm/send/a", { p256dh: toBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", phone.publicKey))), auth: AUTH }));
+  await center.announce({ today: "2026-10-23", tournaments: [] } as unknown as Dossier);
+  const d = dossier();
+  const t = d.tournaments[0];
+  Object.assign(t, { startDate: d.today, endDate: d.today, games: [], nextGame: null, schedule: [{ round: 1, date: d.today, time: "10:00" }] });
+  d.tournaments.push({ ...structuredClone(t), id: "777", startDate: "2026-11-07", endDate: "2026-11-07", schedule: [] });
+  assert.deepEqual(await center.announce(d), { fresh: 0, sent: 0 }, "00:01: both wait");
+  t.nextGame = { round: 1, board: 3, color: "black", opponent: "Ozols, Pēteris", opponentTitle: "", opponentRating: null, opponentFed: "", opponentPoints: 0, url: "", startsAt: "10:00", startsOn: d.today };
+  assert.deepEqual(await center.announce(d), { fresh: 1, sent: 1 }, "the pairing goes out at once");
+  now = Date.parse("2026-10-24T03:59:00Z");
+  assert.deepEqual(await center.announce(d), { fresh: 0, sent: 0 }, "06:59");
+  now = Date.parse("2026-10-24T04:00:00Z");
+  assert.deepEqual(await center.announce(d), { fresh: 2, sent: 2 }, "07:00: the morning note and the entry");
+  now += 600_000;
+  assert.deepEqual(await center.announce(d), { fresh: 0, sent: 0 }, "once");
+  assert.deepEqual(lifetimes, ["3600", "43200", "43200"], "a pairing lives an hour, the others half a day");
 });

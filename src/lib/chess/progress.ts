@@ -114,6 +114,13 @@ export function officialPlace(tournament: Tournament): number | null {
   return placing && placing.tied === 1 ? placing.from : null;
 }
 
+/** The same as text: "12.", or "6.–12." while only the shared place is known. */
+export function placeText(tournament: Tournament): string | null {
+  const place = officialPlace(tournament);
+  if (place) return `${place}.`;
+  return tournament.placing ? `${tournament.placing.from}.–${tournament.placing.to}.` : null;
+}
+
 /** Every scheduled round has a result: nothing more to pair, even if the end date is today. */
 export function allRoundsDone(tournament: Tournament): boolean {
   const scheduled = tournament.roundsScheduled;
@@ -363,7 +370,8 @@ export function yearInNumbers(tournaments: Tournament[], year: string, today: st
     const key = foldName(game.opponent);
     byName.set(key, [...(byName.get(key) ?? []), game]);
   }
-  const top = [...byName.values()].filter((rows) => rows.length >= 2).sort((a, b) => b.length - a.length)[0];
+  // Equal counts go by name, as in the page's list of frequent opponents.
+  const top = [...byName.values()].filter((rows) => rows.length >= 2).sort((a, b) => b.length - a.length || a[0].opponent.localeCompare(b[0].opponent, "lv"))[0];
   return {
     year,
     tournaments: inYear.filter((t) => t.games.some(isPlayed)).length,

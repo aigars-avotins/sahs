@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { compactTournamentName, plural, formatDate, formatPoints, isPlayed, shortTournamentName } from "@/lib/chess/parse";
-import { bestPlace, currentClass, isRunning, nextClassStep, normFor, roundsSoFar } from "@/lib/chess/progress";
+import { compactTournamentName, plural, formatDate, formatDates, formatPoints, isPlayed, shortTournamentName } from "@/lib/chess/parse";
+import { bestPlace, currentClass, isRunning, nextClassStep, normFor, placeText, roundsSoFar } from "@/lib/chess/progress";
 import { sportClass } from "@/lib/chess/insights";
 import { scoreRate } from "@/lib/chess/stats";
 import type { Dossier, Tournament } from "@/lib/chess/types";
@@ -75,8 +75,9 @@ export function NextCard({ dossier }: { dossier: Dossier }) {
               <span className="whitespace-nowrap">
                 {WEEKDAY_NAMES[day.getUTCDay()]}, {day.getUTCDate()}. {MONTHS[day.getUTCMonth()]}
               </span>
-              {first ? <span className="whitespace-nowrap">{` · 1. kārta ${first.time}`}</span> : null}
-              {next.roundsScheduled ? <span className="whitespace-nowrap">{` · ${next.roundsScheduled} kārtas`}</span> : null}
+              {/* The separators stay outside the unbroken parts: that is where the line may wrap. */}
+              {first ? <>{" · "}<span className="whitespace-nowrap">1. kārta {first.time}</span></> : null}
+              {next.roundsScheduled ? <>{" · "}<span className="whitespace-nowrap">{next.roundsScheduled} kārtas</span></> : null}
             </p>
             <p className="mt-0.5 line-clamp-2 text-sm leading-snug">{compactTournamentName(next.name)}</p>
           </>
@@ -403,8 +404,8 @@ export function SeasonNumbers({ dossier }: { dossier: Dossier }) {
             <span className="text-muted">
               {" "}
               · {compactTournamentName(picked.t.name)}
-              {picked.t.endDate ? ` · ${formatDate(picked.t.endDate)}` : ""}
-              {picked.t.rank ? ` · ${picked.t.rank}. vieta` : ""}
+              {picked.t.endDate ? ` · ${formatDates(picked.t.startDate, picked.t.endDate)}` : ""}
+              {placeText(picked.t) ? ` · ${placeText(picked.t)} vieta${picked.t.provisional ? " (pagaidu)" : ""}` : ""}
               {picked.met ? " · norma izpildīta" : ""}
             </span>
           </p>

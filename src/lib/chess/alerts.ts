@@ -1,6 +1,6 @@
 import { safeStorage } from "../storage";
-import { colorWord, compactTournamentName, formatDate, formatPoints, isBye, meetings, personName, resultWord, rigaInstant } from "./parse";
-import { allRoundsDone, normFor } from "./progress";
+import { colorWord, compactTournamentName, formatDate, formatDates, formatPoints, isBye, meetings, personName, resultWord, rigaInstant } from "./parse";
+import { allRoundsDone, normFor, placeText } from "./progress";
 
 export { allRoundsDone };
 import type { Dossier, Game, NextGame, Tournament } from "./types";
@@ -20,13 +20,14 @@ function pairingKey(tournamentId: string, next: NextGame): string {
   return [tournamentId, next.round, next.board, next.color, next.opponent].join("|");
 }
 
+/** A tournament is on: keep looking. Also on a day when its own pages could not be read yet. */
 export function shouldWatch(dossier: Dossier): boolean {
   return dossier.tournaments.some(
     (tournament) =>
       tournament.nextGame != null ||
       tournament.awaitingPairing ||
       tournament.provisional ||
-      (tournament.endDate === dossier.today && !allRoundsDone(tournament)),
+      (onToday(tournament, dossier.today) && !allRoundsDone(tournament)),
   );
 }
 
@@ -47,14 +48,12 @@ function nextDay(iso: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** 07:00 in Riga on the start day of a tournament that starts today or tomorrow, if still ahead. */
-export function morningWake(dossier: Dossier, now: number): number | null {
-  const days = [dossier.today, nextDay(dossier.today)];
-  const times = dossier.tournaments
-    .filter((t) => days.includes(t.startDate || t.endDate))
-    .map((t) => rigaInstant(t.startDate || t.endDate, "07:00"))
-    .filter((at): at is number => at != null && at > now);
-  return times.length ? Math.min(...times) : null;
+/**
+ * The next 07:00 in Riga, whatever is known about the day: Valters may have been entered in today's
+ * tournament after the last look.
+ */
+export function morningWake(today: string, now: number): number | null {
+  return [today, nextDay(today)].map((day) => rigaInstant(day, "07:00")).find((at) => at != null && at > now) ?? null;
 }
 
 /**
@@ -80,14 +79,16 @@ export function morningNotes(dossier: Dossier): Announcement[] {
   });
 }
 
-/** A tournament Valters has just been entered in (it appears in his list before it starts). */
+/**
+ * A tournament Valters has just been entered in (it appears in his list before it starts). While its
+ * own page is unread only the last day is known: the message waits for the right dates.
+ */
 export function entries(dossier: Dossier): Announcement[] {
   return dossier.tournaments.flatMap((tournament): Announcement[] => {
     const start = tournament.startDate || tournament.endDate;
-    if (!start || start <= dossier.today) return [];
-    const days = tournament.endDate && tournament.endDate !== start ? `${formatDate(start).slice(0, 6)}–${formatDate(tournament.endDate)}` : formatDate(start);
+    if (tournament.partial || !start || start <= dossier.today) return [];
     const rounds = tournament.roundsScheduled ? ` · ${tournament.roundsScheduled} kārtas` : "";
-    return [{ key: `entry|${tournament.id}`, kind: "entry", title: "Valters pieteikts", body: `${compactTournamentName(tournament.name)} · ${days}${rounds}.`, tag: TAGS.entry, tournamentId: tournament.id }];
+    return [{ key: `entry|${tournament.id}`, kind: "entry", title: "Valters pieteikts", body: `${compactTournamentName(tournament.name)} · ${formatDates(start, tournament.endDate)}${rounds}.`, tag: TAGS.entry, tournamentId: tournament.id }];
   });
 }
 
@@ -152,8 +153,8 @@ export function roundResults(dossier: Dossier): Announcement[] {
       if ((day && day !== today) || isBye(game.opponent) || game.unplayed === "bye") return [];
       const line = resultLine(game);
       // While other boards still play the place is not settled: the summary brings the final one.
-      const place = game.round === latest && !tournament.provisional ? tournament.rank ?? tournament.placing?.rank ?? null : null;
-      const total = `Tagad ${formatPoints(running)} no ${game.round}${place ? ` · pašlaik ${place}. vieta` : ""}.`;
+      const place = game.round === latest && !tournament.provisional ? placeText(tournament) : null;
+      const total = `Tagad ${formatPoints(running)} no ${game.round}${place ? ` · pašlaik ${place} vieta` : ""}.`;
       return [{
         key: `res|${tournament.id}|${game.round}|${game.score}`,
         kind: "result",
@@ -191,9 +192,9 @@ export function daySummaries(dossier: Dossier): Announcement[] {
     // Wait for the other boards: the summary's place must be the final one.
     if ((!finished && !dayDone) || tournament.provisional) return [];
     const rounds = tournament.roundsScheduled ?? scored.size;
-    const place = tournament.rank ?? tournament.placing?.rank ?? null;
+    const place = placeText(tournament);
     const parts = [`${formatPoints(tournament.points ?? 0)} no ${finished ? rounds : scored.size}${finished ? "" : ` (${rounds} kārtas)`}`];
-    if (place) parts.push(`${finished ? "" : "pašlaik "}${place}. vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}`);
+    if (place) parts.push(`${finished ? "" : "pašlaik "}${place} vieta${tournament.fieldSize ? ` no ${tournament.fieldSize}` : ""}`);
     const norm = finished ? normFor(tournament) : null;
     if (norm?.possible || norm?.met) parts.push(norm.met ? `${norm.target} klases norma izpildīta!` : `${norm.target} klases normai pietrūka ${formatPoints(norm.shortBy ?? 0)}`);
     return [{

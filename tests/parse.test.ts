@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { dayStatus, isBye, parseResult, parsePlayerCard, parseRoundClock, parseRoundDate, personName, rigaInstant, parseRoundPairing, parseTournamentMeta, pendingGameFromCard, rigaToday } from "../src/lib/chess/parse";
 import { paceOf, scopedDossier, scoreRate } from "../src/lib/chess/stats";
 import { dossier, fixture } from "./helpers";
-import { buildDossier, countParticipants, parseSearchResults, parseTournamentMeta } from "../src/lib/chess/parse";
+import { buildDossier, countParticipants, parseSearchResults } from "../src/lib/chess/parse";
 
 test("saved HTML: results, colors and FIDE identities survive extra row attributes", () => {
   const card = parsePlayerCard(fixture("player-card"));
@@ -167,11 +167,38 @@ test("round-robin card (no board column) and its all-rounds pairing page", () =>
   assert.equal(parseRoundPairing(fixture("corpus-rr-round"), "1", 1, "url", card.name)?.opponent, "brīvs");
 });
 
-test("shortTournamentName drops quotes and a trailing date", async () => {
-  const { shortTournamentName } = await import("../src/lib/chess/parse");
+test("shortTournamentName drops quotes and the date, wherever the organiser wrote it", async () => {
+  const { displayTournamentName, shortTournamentName } = await import("../src/lib/chess/parse");
   assert.equal(shortTournamentName("“Build Your Dreams”- 3. posms (28.11.2026)"), "Build Your Dreams- 3. posms");
   assert.equal(shortTournamentName("Toms Kantāns Blitz - III sporta klase un augstāk 19.12.2026."), "Toms Kantāns Blitz - III sporta klase un augstāk");
-  assert.equal(shortTournamentName("Junioru Kauss - III - 2027 (02.–03.01.27) 3.sp.kl."), "Junioru Kauss - III - 2027 (02.–03.01.27) 3.sp.kl.");
+  // Real names from chess-results' list of Latvian tournaments.
+  for (const [name, short] of [
+    ["Junioru Kauss - III - 2027 (02.-03.01.27) 3.sp.kl.", "Junioru Kauss - III - 2027 3.sp.kl."],
+    ["Junioru Kauss - III - 2026 (21.–22.11.26) - 3.sp.kl.", "Junioru Kauss - III - 2026 - 3.sp.kl."],
+    ["Junioru Kauss - V - 2026.(19.-20.12.26). iesācēji", "Junioru Kauss - V - 2026. iesācēji"],
+    ["Pranamat Academy 90+30 (15.-17.01.2027, 21.-24.01.2027)", "Pranamat Academy 90+30"],
+    ["2027. gada janvāra Latvijas jaunatnes šaha attīstības līga III sporta klasēm (24.01.)", "2027. gada janvāra Latvijas jaunatnes šaha attīstības līga III sporta klasēm"],
+    ["Iesildīšanās Cēsīm 2027 (rapid un klasika) 12.01- 09.02.2027.", "Iesildīšanās Cēsīm 2027 (rapid un klasika)"],
+    ["NM Vijas Rozlapas 85th anniversary rapid tournament -2027 09-10.01.2027.", "NM Vijas Rozlapas 85th anniversary rapid tournament -2027"],
+    ["Vecrīgas Ziemas kauss klasiskajā šahā 2026 (27.-30.12)", "Vecrīgas Ziemas kauss klasiskajā šahā 2026"],
+    ["Mārupes Valsts ģimnāzijas šaha turnīrs 09.01.2027. B grupa", "Mārupes Valsts ģimnāzijas šaha turnīrs B grupa"],
+    ["I. Lūša piemiņas tempošaha turnīrs 29.11", "I. Lūša piemiņas tempošaha turnīrs"],
+    // Numbers that are not dates stay.
+    ["Ātrā šaha turnīrs Rēzekne 2026, 12.posms", "Ātrā šaha turnīrs Rēzekne 2026, 12.posms"],
+    ["Rīgas 49.vidusskolas 3. atklātais čempionāts šahā", "Rīgas 49.vidusskolas 3. atklātais čempionāts šahā"],
+    ["Ziemas Šaha harmonija - 2027-I III sporta klases", "Ziemas Šaha harmonija - 2027-I III sporta klases"],
+    ["Šaha harmonija -II 2026 IV", "Šaha harmonija -II 2026 IV"],
+  ]) assert.equal(shortTournamentName(name), short, name);
+  assert.equal(displayTournamentName("“Build Your Dreams”- 3.sp. kl. klasif. turnīrs - IV posms (19.12.2026)"), "“Build Your Dreams”- 3.sp. kl. klasif. turnīrs - IV posms");
+  assert.equal(displayTournamentName("(19.12.2026)"), "(19.12.2026)", "never an empty title");
+});
+
+test("a tournament's days: one date, both dates, both years when they differ", async () => {
+  const { formatDates } = await import("../src/lib/chess/parse");
+  assert.equal(formatDates("2026-12-19", "2026-12-19"), "19.12.2026");
+  assert.equal(formatDates("", "2026-12-19"), "19.12.2026");
+  assert.equal(formatDates("2027-02-06", "2027-02-07"), "06.02.–07.02.2027");
+  assert.equal(formatDates("2026-12-30", "2027-01-03"), "30.12.2026–03.01.2027");
 });
 
 test("compactTournamentName keeps the stage and drops the class qualifier", async () => {
@@ -182,4 +209,12 @@ test("compactTournamentName keeps the stage and drops the class qualifier", asyn
   assert.equal(compactTournamentName("LŠF 2026. gada finālturnīrs – C grupa (III sporta klases)"), "LŠF 2026. gada finālturnīrs – C grupa");
   assert.equal(compactTournamentName("Riga Junior Chess Challenge 2026 V - A turnīrs (III sporta klase)"), "Riga Junior Chess Challenge 2026 V · A turnīrs");
   assert.equal(compactTournamentName("“Build Your Dreams”- 3. posms (28.11.2026)"), "Build Your Dreams · 3. posms");
+  assert.equal(compactTournamentName("Junioru Kauss - III - 2027 (02.-03.01.27) 3.sp.kl."), "Junioru Kauss · III · 2027");
+  assert.equal(compactTournamentName("Ziemas Šaha harmonija - 2027-I III sporta klases"), "Ziemas Šaha harmonija · 2027-I");
+  assert.equal(compactTournamentName("Klasifikācijas turnīrs ZVĢ 3. sp.kl. 16.05.2027."), "Klasifikācijas turnīrs ZVĢ");
+  assert.equal(compactTournamentName("2027. gada janvāra Latvijas jaunatnes šaha attīstības līga III sporta klasēm (24.01.)"), "2027. gada janvāra Latvijas jaunatnes šaha attīstības līga");
+  // The class stays where the name would not make sense without it.
+  assert.equal(compactTournamentName("Toms Kantāns Blitz - III sporta klase un augstāk 19.12.2026."), "Toms Kantāns Blitz · III sporta klase un augstāk");
+  assert.equal(compactTournamentName("Toms Kantāns – Blitz - Iesācēji un IV sporta klase"), "Toms Kantāns – Blitz · Iesācēji un IV sporta klase");
+  assert.equal(compactTournamentName("Latvijas kauss līdz 3. sporta klasei Drosminieku kauss 2027"), "Latvijas kauss līdz 3. sporta klasei Drosminieku kauss 2027");
 });

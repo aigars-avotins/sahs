@@ -104,23 +104,43 @@ export function formatPoints(value: number | null): string {
   return value.toFixed(1).replace(".", ",");
 }
 
-/** A tournament name for lists: no typographic quotes and no trailing date ("… (19.12.2026)" or "… 19.12.2026."). */
-export function shortTournamentName(name: string): string {
-  return name
-    .replace(/[“”"]/g, "")
-    .replace(/\s*\(?\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})\)?\.?\s*$/, "")
-    .trim();
+// Dates as organisers type them into names: "19.12.2026.", "(24.01.)", "02.-03.01.27", "09-10.01.2027.",
+// "12.01- 09.02.2027.", "29.11" at the end. (No lookbehind: older iPhones cannot read it.)
+const DAY = "(?:0?[1-9]|[12]\\d|3[01])";
+const YEAR = "(?:20\\d{2}|\\d{2})";
+const ONE_DATE = `${DAY}\\.\\s?(?:(?:0?[1-9]|1[0-2])\\.(?:\\s?${YEAR}(?!\\d)\\.?)?|(?:0[1-9]|1[0-2])(?=\\s*(?:[),]|$)))`;
+const NAME_DATE = new RegExp(`(^|[^\\d.])(?:${DAY}(?:\\.\\s?(?:0?[1-9]|1[0-2]))?(?:\\.\\s?${YEAR})?\\.?\\s?[-–]\\s?)?${ONE_DATE}`, "g");
+
+/** A tournament's name without its date: every place that shows a name shows the date itself. */
+export function displayTournamentName(name: string): string {
+  const cut = name
+    .replace(NAME_DATE, "$1 ")
+    .replace(/\(\s*[,;]?\s*/g, "(")
+    .replace(/\s*[,;]?\s*\)/g, ")")
+    .replace(/\(\)/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/\s+([,.:;])/g, "$1")
+    .replace(/\.{2,}/g, ".")
+    .replace(/^[\s,;·–-]+|[\s,;·–-]+$/g, "");
+  return cut || name;
 }
 
+/** The same without quotation marks, for lists and messages. */
+export function shortTournamentName(name: string): string {
+  return displayTournamentName(name.replace(/[“”„"]/g, ""));
+}
+
+const CLASS_AT_END = /[\s,–-]*\(?\s*(?:i{1,3}|iv|[1-4]\s*\.)\s*(?:sporta|sp\s*\.?)\s*(?:klas(?:es|ēm|ei|e)|kl\s*\.?)\s*\)?\s*$/i;
+
 /**
- * A name for one line on a phone: the class qualifier ("3.sp. kl. klasif. turnīrs") goes, the part
- * that tells a series apart ("IV posms") stays. Separators become " · ".
+ * A name for one line on a phone: the class ("3.sp. kl. klasif. turnīrs", "III sporta klasēm") goes,
+ * the part that tells a series apart ("IV posms") stays. Separators become " · ".
  */
 export function compactTournamentName(name: string): string {
   const short = shortTournamentName(name);
-  const compact = short
+  const open = short.replace(CLASS_AT_END, "");
+  const compact = (/(?:^|\s)(?:un|vai|līdz|no)$/i.test(open) ? short : open)
     .replace(/\s*[-–]?\s*\d\s*\.?\s*sp(?:orta)?\.?\s*kl(?:ases|\.)?\s*(?:klasif(?:ikācijas|\.)?\s*)?turnīrs\s*[-–]?\s*/i, " · ")
-    .replace(/\s*\((?:i{1,3}|iv)\s+sporta\s+klase[s]?\)/i, "")
     .replace(/(\S)-\s+/g, "$1 · ")
     .replace(/\s+-\s+/g, " · ")
     .replace(/(?:\s*·\s*){2,}/g, " · ")
@@ -133,6 +153,13 @@ export function formatDate(value: string): string {
   const match = value.match(/^(\d{4})[./-](\d{2})[./-](\d{2})/);
   if (!match) return value || "—";
   return `${match[3]}.${match[2]}.${match[1]}`;
+}
+
+/** A tournament's days: "24.10.2026", "06.02.–07.02.2027", "30.12.2026–03.01.2027". */
+export function formatDates(start: string, end: string): string {
+  if (!start || !end || start === end) return formatDate(end || start);
+  const first = formatDate(start);
+  return `${start.slice(0, 4) === end.slice(0, 4) ? first.slice(0, 6) : first}–${formatDate(end)}`;
 }
 
 export function isoDate(value: string): string {
@@ -169,6 +196,12 @@ export function rigaToday(now = new Date()): string {
     month: "2-digit",
     day: "2-digit",
   }).format(now);
+}
+
+/** Night in Riga, 23:00–07:00: nothing is paired or played then. */
+export function isNight(at: number): boolean {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Riga", hour: "2-digit", hourCycle: "h23" }).format(new Date(at)));
+  return hour >= 23 || hour < 7;
 }
 
 export function pageTitle(html: string): string {
@@ -671,7 +704,6 @@ export function isBye(name: string): boolean {
   return /^(brīvs|bye|spielfrei|not paired|nicht gepaart)$/i.test(name.trim());
 }
 
-/** Played over the board: has a result and is neither a forfeit nor a bye. */
 /** Derived when the dossier is built, so cached player cards get it too. */
 function unplayedKind(game: { opponent: string; resultRaw: string }): Game["unplayed"] {
   if (isBye(game.opponent)) return "bye";
@@ -679,6 +711,7 @@ function unplayedKind(game: { opponent: string; resultRaw: string }): Game["unpl
   return raw === "+" || raw === "-" ? "forfeit" : undefined;
 }
 
+/** Played over the board: has a result and is neither a forfeit nor a bye. */
 export function isPlayed(game: Pick<Game, "score" | "unplayed">): boolean {
   return game.score != null && !game.unplayed;
 }
@@ -846,20 +879,23 @@ export function parsePlacing(html: string, playerName: string, snr: string | und
   const same = rows.filter((row) => me.points != null && row.points != null && Math.abs(row.points - me.points) < 0.01);
   const ranks = same.map((row) => row.rank);
   const change = at.change >= 0 ? cellText(me.cells[at.change] ?? "").replace(",", ".") : "";
+  const tiebreaks = tbColumns
+    .map(({ index, n }) => ({ label: tbNames.get(n) ?? `Papildrādītājs ${n}`, value: cellText(me.cells[index] ?? "") }))
+    .filter((tb) => tb.value !== "");
+  // Once a later round has a result, the list of an earlier one shows zeros for everybody's tiebreaks:
+  // the points are still right, but the order among equal points means nothing.
+  const blank = tbColumns.length > 0 && rows.every((row) => tbColumns.every(({ index }) => !parsePoints(cellText(row.cells[index] ?? ""))));
   return {
     from: ranks.length ? Math.min(...ranks) : me.rank,
     to: ranks.length ? Math.max(...ranks) : me.rank,
     tied: Math.max(1, same.length),
-    rank: me.rank,
+    rank: blank && same.length > 1 ? undefined : me.rank,
     points: me.points,
-    tiebreaks: tbColumns
-      .map(({ index, n }) => ({ label: tbNames.get(n) ?? `Papildrādītājs ${n}`, value: cellText(me.cells[index] ?? "") }))
-      .filter((tb) => tb.value !== "")
-      // Two Buchholz variants are often both just "variabel with parameter": keep them apart.
-      .map((tb, index, all) => {
-        const same = all.slice(0, index).filter((other) => other.label.startsWith(tb.label)).length;
-        return same ? { ...tb, label: `${tb.label} (${same + 1}. variants)` } : tb;
-      }),
+    // Two Buchholz variants are often both just "variabel with parameter": keep them apart.
+    tiebreaks: blank ? [] : tiebreaks.map((tb, index, all) => {
+      const same = all.slice(0, index).filter((other) => other.label.startsWith(tb.label)).length;
+      return same ? { ...tb, label: `${tb.label} (${same + 1}. variants)` } : tb;
+    }),
     ratingChange: change && Number.isFinite(Number(change)) ? Number(change) : null,
     ownClass: at.name > 0 ? cellText(me.cells[at.name - 1] ?? "") : "",
     field: withField ? rows.map((row) => row.points ?? 0) : null,

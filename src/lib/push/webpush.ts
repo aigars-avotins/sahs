@@ -8,8 +8,10 @@ const encoder = new TextEncoder();
 
 /** Contact for push services (RFC 8292 "sub"): the site itself, no personal address. */
 const SUBJECT = "https://saha.kalns.eu";
-/** A pairing matters until the round starts; a phone that is off longer than this gets nothing. */
+/** A pairing or a round's result is old news an hour later: a phone that is off longer gets nothing. */
 export const PUSH_TTL = 60 * 60;
+/** A summary, a morning note or a new entry still says something half a day later. */
+export const LASTING_TTL = 12 * PUSH_TTL;
 /** One record holds the whole message: payloads here are a few hundred bytes. */
 const RECORD_SIZE = 4096;
 
@@ -97,7 +99,7 @@ export async function vapidHeader(endpoint: string, keys: VapidKeys, now = Date.
 export type PushTarget = { endpoint: string; p256dh: string; auth: string };
 
 /** Sends one notification; returns the push service's status (201 accepted, 404/410 gone). */
-export async function sendPush(target: PushTarget, payload: string, keys: VapidKeys, fetcher: typeof fetch, now = Date.now()): Promise<number> {
+export async function sendPush(target: PushTarget, payload: string, keys: VapidKeys, fetcher: typeof fetch, now = Date.now(), ttl = PUSH_TTL): Promise<number> {
   const body = await encryptPayload(encoder.encode(payload), fromBase64Url(target.p256dh), fromBase64Url(target.auth));
   const response = await fetcher(target.endpoint, {
     method: "POST",
@@ -105,7 +107,7 @@ export async function sendPush(target: PushTarget, payload: string, keys: VapidK
       Authorization: await vapidHeader(target.endpoint, keys, now),
       "Content-Encoding": "aes128gcm",
       "Content-Type": "application/octet-stream",
-      TTL: String(PUSH_TTL),
+      TTL: String(ttl),
       Urgency: "high",
     },
     body,

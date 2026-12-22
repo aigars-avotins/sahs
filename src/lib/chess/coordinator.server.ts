@@ -1,5 +1,5 @@
 import type { LoadResult } from "./types";
-import { formatStamp, rigaToday } from "./parse";
+import { formatStamp, isNight, rigaInstant, rigaToday } from "./parse";
 import { isChessResultsUrl } from "./source-url";
 import { allRoundsDone } from "./progress";
 
@@ -30,7 +30,7 @@ export const LIVE_RETRY_MAX = 2 * MINUTE;
  * rebuilt on the next visit. The rebuild reuses cached source pages, so it costs no extra requests
  * for pages that are still fresh.
  */
-export const POLICY = 9;
+export const POLICY = 10;
 
 type Success = Extract<LoadResult, { ok: true }>;
 export type CacheState = {
@@ -49,11 +49,10 @@ export interface StateStore {
   write(state: CacheState): Promise<void>;
 }
 export interface SourceContext {
-  /** With `keepStale`, a failed reload (other than a source refusal) returns the previous value instead of throwing. */
   /**
-   * keepStale: on failure return the last good value. optional: the caller does without the value,
-   * so after a failure it is not asked for again until the wait (its TTL, at most 15 min) is over.
-   * A keepStale value with an old copy waits the same way.
+   * keepStale: a failed reload (other than a source refusal) returns the last good value instead of
+   * throwing. optional: the caller does without the value. After such a failure the page is not asked
+   * for again until the wait (its TTL, at most 15 min) is over.
    */
   memo<T>(key: string, ttl: number, load: () => Promise<T>, options?: { keepStale?: boolean; optional?: boolean }): Promise<T>;
   /** The cached value (fresh or not), without loading anything. */
@@ -81,33 +80,45 @@ export function daysBefore(day: string, days: number): string {
 
 const isLive = (t: Dossier["tournaments"][number], today: string) => Boolean(t.endDate) && t.startDate <= today && t.endDate >= today;
 
-function rigaHour(at: number): number {
-  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Riga", hour: "2-digit", hourCycle: "h23" }).format(new Date(at)));
+/** Pairings of the day's first round appear shortly before it; checks every 30 s begin this early. */
+const WARM_UP = 90 * MINUTE;
+
+/** The wait while this tournament runs: short only when something can happen by its pairing and timetable. */
+function liveInterval(t: Dossier["tournaments"][number], today: string, now: number): number {
+  const rounds = t.schedule.filter((row) => row.date === today);
+  // No game today: the pairing says another day, or the timetable has no round today (between the
+  // weekends of a longer event, before the next round is paired).
+  if (t.nextGame?.startsOn && t.nextGame.startsOn > today) return QUIET_TTL;
+  if (!t.nextGame && t.schedule.length > 0 && !rounds.length) return QUIET_TTL;
+  const scored = rounds.filter((row) => t.games.some((game) => game.round === row.round && game.score != null)).length;
+  // The day's rounds all have a result; only the other boards of the last one may still play.
+  if (scored > 0 && scored === rounds.length && t.nextGame?.startsOn !== today) return t.provisional ? PROVISIONAL_TTL : QUIET_TTL;
+  const times = rounds.map((row) => rigaInstant(row.date, row.time)).filter((at): at is number => at != null);
+  return !scored && times.length && now < Math.min(...times) - WARM_UP ? QUIET_TTL : ACTIVE_TTL;
+}
+
+/**
+ * Something about the days ahead could not be read: the search for his tournaments, or the page of
+ * one that is not over (a two-day event's start is only there). A tournament may be on unnoticed.
+ */
+export function incomplete(dossier: Dossier): boolean {
+  return Boolean(dossier.searchFailed) || dossier.tournaments.some((t) => t.partial && t.endDate >= dossier.today);
 }
 
 /**
  * How long until the next source check. A running tournament is checked every 30 s, except at
- * night or on a day without a round (a weekend event between its days); a tournament that just
- * ended is checked hourly for late results; otherwise hourly too, for a new entry.
+ * night, on a day without a round (a weekend event between its days) and outside the day's rounds;
+ * a tournament that just ended is checked hourly for late results; otherwise hourly too, for a new entry.
  */
 export function refreshInterval(dossier: Dossier, now: number): number {
   const today = dossier.today;
   // A tournament whose last round has a result is finished, even on its end date.
   const live = dossier.tournaments.filter((t) => isLive(t, today) && !allRoundsDone(t));
-  if (live.length) {
-    const hour = rigaHour(now);
-    const night = hour >= 23 || hour < 7;
-    // No game today: the pairing says another day, or the timetable has no round today (between the
-    // weekends of a longer event, before the next round is paired).
-    const otherDay = live.every(
-      (t) => (t.nextGame?.startsOn && t.nextGame.startsOn > today) || (!t.nextGame && t.schedule.length > 0 && !t.schedule.some((row) => row.date === today)),
-    );
-    return night || otherDay ? QUIET_TTL : ACTIVE_TTL;
-  }
+  if (live.length) return isNight(now) ? QUIET_TTL : Math.min(...live.map((t) => liveInterval(t, today, now)));
   // Valters has finished but other boards still play: the final place follows within minutes.
   if (dossier.tournaments.some((t) => t.provisional)) return PROVISIONAL_TTL;
-  // A tournament not fully read yet (its page failed once) and not over: retry soon, not in an hour.
-  if (dossier.tournaments.some((t) => t.partial && t.endDate >= today)) return LIVE_RETRY_MAX;
+  // As soon as the failed page is due again, not in an hour.
+  if (incomplete(dossier)) return RETRY_FAILED;
   const since = daysBefore(today, FINISH_DAYS);
   if (dossier.tournaments.some((t) => t.endDate && t.endDate <= today && t.endDate >= since)) return FINISH_TTL;
   return SEARCH_TTL;
@@ -172,6 +183,8 @@ export class SourceCoordinator {
     if (state.policy !== POLICY) {
       // The saved dossier was built by older code: rebuild now, unless the source asked us to wait.
       if (!state.retryAfterUntil) state.nextAllowedAt = this.now();
+      // The list of coming tournaments is cached for half a day: read it again with the new code now.
+      if (state.entries["fed:LAT"]) state.entries["fed:LAT"].at = 0;
       state.policy = POLICY;
       await this.store.write(state);
     }

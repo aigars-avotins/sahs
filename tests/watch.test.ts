@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allRoundsDone, daySummaries, shouldWatch } from "../src/lib/chess/alerts";
-import { ACTIVE_TTL, FINISH_TTL, LIVE_RETRY_MAX, refreshInterval } from "../src/lib/chess/coordinator.server";
+import { allRoundsDone, daySummaries, entries, shouldWatch } from "../src/lib/chess/alerts";
+import { ACTIVE_TTL, FINISH_TTL, refreshInterval } from "../src/lib/chess/coordinator.server";
 import type { Game, Tournament } from "../src/lib/chess/types";
 import { dossier } from "./helpers";
 
@@ -32,10 +32,18 @@ test("no watching and no 30 s polling after the last round", () => {
   assert.equal(refreshInterval(withRounds(5, 7), noon), ACTIVE_TTL);
 });
 
-test("a tournament not fully read yet and not over is retried soon", () => {
+test("what could not be read is asked for again in 15 min, not in an hour: a coming tournament's page, the search", () => {
   const d = withRounds(0, 7);
   Object.assign(d.tournaments[0], { partial: true, awaitingPairing: false, startDate: "2026-10-25", endDate: "2026-10-26" });
-  assert.equal(refreshInterval(d, noon), LIVE_RETRY_MAX);
+  assert.equal(refreshInterval(d, noon), 15 * 60_000);
+  // Only its last day is known until its page is read: no message with a wrong date.
+  assert.deepEqual(entries(d), []);
+  assert.equal(entries({ ...d, tournaments: [{ ...d.tournaments[0], partial: false }] }).length, 1);
+  const quiet = withRounds(7, 7);
+  Object.assign(quiet.tournaments[0], { startDate: "2026-10-10", endDate: "2026-10-10" });
+  assert.equal(refreshInterval(quiet, noon), 60 * 60_000);
+  assert.equal(refreshInterval({ ...quiet, searchFailed: true }, noon), 15 * 60_000);
+  assert.equal(refreshInterval({ ...withRounds(3, 7), searchFailed: true }, noon), 30_000, "a running tournament keeps its own pace");
 });
 
 test("one summary after the day's last round, and after the last round of all", () => {
@@ -149,8 +157,34 @@ test("between the days of a longer event, before the next pairing: checks every 
   const t = d.tournaments[0];
   Object.assign(t, { startDate: "2026-10-17", endDate: "2026-10-31", schedule: [{ round: 4, date: "2026-10-31", time: "10:00" }] });
   assert.equal(refreshInterval(d, noon), QUIET_TTL);
-  t.schedule.push({ round: 3, date: d.today, time: "10:00" });
-  assert.equal(refreshInterval(d, noon), ACTIVE_TTL, "a round today: every 30 s");
+  t.schedule.push({ round: 4, date: d.today, time: "13:00" });
+  assert.equal(refreshInterval(d, noon), ACTIVE_TTL, "a round today in an hour: every 30 s");
+});
+
+test("outside the day's rounds: checks every 10 min; every 3 min while only other boards play", async () => {
+  const { PROVISIONAL_TTL, QUIET_TTL } = await import("../src/lib/chess/coordinator.server");
+  const d = withRounds(0, 4);
+  const t = d.tournaments[0];
+  Object.assign(t, { startDate: d.today, endDate: "2026-10-25", schedule: [
+    { round: 1, date: d.today, time: "15:00" }, { round: 2, date: d.today, time: "16:00" },
+    { round: 3, date: "2026-10-25", time: "15:00" }, { round: 4, date: "2026-10-25", time: "16:00" },
+  ] });
+  const at = (clock: string) => Date.parse(`2026-10-24T${clock}:00+03:00`);
+  assert.equal(refreshInterval(d, at("13:29")), QUIET_TTL, "more than 90 min before round 1");
+  assert.equal(refreshInterval(d, at("13:31")), ACTIVE_TTL, "round 1 may be paired any minute");
+  const scored = withRounds(2, 4).tournaments[0].games;
+  t.games = scored.slice(0, 1);
+  assert.equal(refreshInterval(d, at("13:00")), ACTIVE_TTL, "started earlier than the timetable says");
+  assert.equal(refreshInterval(d, at("15:50")), ACTIVE_TTL, "between the rounds");
+  t.games = scored;
+  t.provisional = true;
+  assert.equal(refreshInterval(d, at("16:40")), PROVISIONAL_TTL, "his last game of the day is over, others still play");
+  t.provisional = false;
+  assert.equal(refreshInterval(d, at("16:50")), QUIET_TTL, "the next round is tomorrow");
+  t.nextGame = { round: 3, board: 2, color: "white", opponent: "Ozols, Pēteris", opponentTitle: "", opponentRating: null, opponentFed: "", opponentPoints: 1, url: "", startsAt: "18:00", startsOn: d.today };
+  assert.equal(refreshInterval(d, at("16:55")), ACTIVE_TTL, "an extra round today after all");
+  t.nextGame = null; t.schedule = [];
+  assert.equal(refreshInterval(d, at("13:00")), ACTIVE_TTL, "without a timetable the day is unknown");
 });
 
 test("a failed optional page waits before it is asked again; a needed one is left to the coordinator", async () => {
@@ -178,7 +212,8 @@ test("tournament morning: wake at 07:00, a morning note before the first result,
   const d = withRounds(0, 7);
   const t = d.tournaments[0];
   Object.assign(t, { startDate: "2026-10-25", endDate: "2026-10-25", location: "Rīgas Šaha skola, Rīga", schedule: [] });
-  assert.equal(morningWake(d, noon), Date.parse("2026-10-25T05:00:00Z"), "07:00 in Riga the next morning (summer time ended that night)");
+  assert.equal(morningWake(d.today, noon), Date.parse("2026-10-25T05:00:00Z"), "07:00 in Riga the next morning (summer time ended that night)");
+  assert.equal(morningWake(d.today, Date.parse("2026-10-24T02:00:00Z")), Date.parse("2026-10-24T04:00:00Z"), "at 05:00: the same morning");
   assert.equal(entries(d)[0].title, "Valters pieteikts");
   assert.match(entries(d)[0].body, /25\.10\.2026 · 7 kārtas\.$/);
   Object.assign(t, { startDate: d.today, endDate: d.today, schedule: [{ round: 1, date: d.today, time: "10:00" }, { round: 2, date: d.today, time: "11:00" }] });
@@ -207,7 +242,7 @@ test("calendar feed and Latvian counts", async () => {
 });
 
 test("the last round counts as finished only when every board has a result", async () => {
-  const { roundFinished } = await import("../src/lib/chess/parse.ts");
+  const { roundFinished } = await import("../src/lib/chess/parse");
   const head = `<table class="CRs1"><tr class="CRng1b"><td>Bo.</td><td>No.</td><td></td><td>White</td><td>Rtg</td><td>Pts.</td><td>Result</td><td>Pts.</td><td></td><td>Black</td><td>Rtg</td><td>No.</td></tr>`;
   const row = (result: string, black = "Bērziņš, Jānis") => `<tr class="CRg1"><td>1</td><td>3</td><td></td><td>Ozols, Kārlis</td><td>1500</td><td>4</td><td>${result}</td><td>4</td><td></td><td>${black}</td><td>1400</td><td>9</td></tr>`;
   assert.equal(roundFinished(`${head}${row("1 - 0")}${row("½ - ½")}</table>`, 8), true);

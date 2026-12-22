@@ -58,7 +58,7 @@ export type Placing = {
   from: number;
   to: number;
   tied: number;
-  /** Official place (chess-results "Rk."), decided by tiebreaks; missing in placings cached by older code. */
+  /** Official place (chess-results "Rk."), decided by tiebreaks; missing when the list shows no tiebreaks for the round. */
   rank?: number;
   points: number | null;
   tiebreaks: Array<{ label: string; value: string }>;
@@ -173,6 +173,8 @@ export type Dossier = {
   };
   partialNote: string | null;
   upcoming: Upcoming[];
+  /** The latest search for his tournaments failed: the list is an earlier one and may miss a new tournament. */
+  searchFailed?: boolean;
 };
 
 export type LoadResult =
